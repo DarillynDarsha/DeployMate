@@ -1,0 +1,675 @@
+/* ==========================================
+   DEPLOYMATE - ACTIVITY HISTORY
+   Project Activity Tracking
+========================================== */
+
+/* ==========================================
+   1. MAIN PAGE
+========================================== */
+
+.activity-history-page {
+  width: 100%;
+  min-height: 100vh;
+  padding: 30px;
+  box-sizing: border-box;
+  background: #101820;
+  color: #F1F5F9;
+  font-family: "Inter", sans-serif;
+  overflow-x: hidden;
+}
+
+/* ==========================================
+   2. PAGE HEADER
+========================================== */
+
+.activity-history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+.activity-eyebrow {
+  display: inline-block;
+  color: #18B6C9;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  margin-bottom: 12px;
+}
+
+.activity-history-header h1 {
+  color: #F1F5F9;
+  font-size: 27px;
+  font-weight: 700;
+  margin: 0 0 9px;
+}
+
+.activity-history-header p {
+  color: #9AA9B8;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* ==========================================
+   3. HEADER ACTION BUTTONS
+========================================== */
+
+.activity-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.activity-refresh-btn,
+.activity-clear-btn {
+  min-height: 42px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.activity-refresh-btn {
+  background: #1B2835;
+  border: 1px solid #30404F;
+  color: #F1F5F9;
+}
+
+.activity-refresh-btn:hover:not(:disabled) {
+  border-color: #18B6C9;
+  color: #18B6C9;
+}
+
+.activity-clear-btn {
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #F87171;
+}
+
+.activity-clear-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: #EF4444;
+}
+
+.activity-refresh-btn:disabled,
+.activity-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Refresh Animation */
+
+.activity-spinning {
+  animation: activityRefreshSpin 0.7s linear infinite;
+}
+
+@keyframes activityRefreshSpin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ==========================================
+   4. SUMMARY CARDS
+========================================== */
+
+.activity-summary-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 15px;
+  margin-bottom: 28px;
+}
+
+.activity-summary-card {
+  min-width: 0;
+  padding: 19px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 11px;
+
+  background: #1B2835;
+  border: 1px solid #30404F;
+  border-radius: 12px;
+
+  transition: 0.2s ease;
+}
+
+.activity-summary-card:hover {
+  border-color: #18B6C9;
+  transform: translateY(-2px);
+}
+
+.activity-summary-icon {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: rgba(24, 182, 201, 0.12);
+  border-radius: 9px;
+
+  color: #18B6C9;
+}
+
+.activity-summary-card > span {
+  color: #9AA9B8;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.activity-summary-card > strong {
+  color: #F1F5F9;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+/* ==========================================
+   5. SEARCH AND FILTER SECTION
+========================================== */
+
+.activity-filter-section {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 25px;
+  flex-wrap: wrap;
+}
+
+/* Search Box */
+
+.activity-search-box {
+  min-width: 200px;
+  max-width: 430px;
+  height: 43px;
+  flex: 1;
+
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  padding: 0 13px;
+
+  background: #1B2835;
+  border: 1px solid #30404F;
+  border-radius: 8px;
+
+  color: #9AA9B8;
+}
+
+.activity-search-box:focus-within {
+  border-color: #18B6C9;
+}
+
+.activity-search-box svg {
+  flex-shrink: 0;
+  color: #9AA9B8;
+}
+
+.activity-search-box input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #F1F5F9;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.activity-search-box input::placeholder {
+  color: #718096;
+}
+
+/* Filter Dropdown */
+
+.activity-filter-select {
+  height: 43px;
+  min-width: 190px;
+  padding: 0 12px;
+
+  background: #1B2835;
+  border: 1px solid #30404F;
+  border-radius: 8px;
+
+  color: #F1F5F9;
+  font-family: inherit;
+  font-size: 13px;
+
+  outline: none;
+  cursor: pointer;
+}
+
+.activity-filter-select:focus {
+  border-color: #18B6C9;
+}
+
+.activity-filter-select option {
+  background: #1B2835;
+  color: #F1F5F9;
+}
+
+/* ==========================================
+   6. ACTIVITY LIST SECTION
+========================================== */
+
+.activity-list-section {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.activity-list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.activity-list-heading h2 {
+  color: #F1F5F9;
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0 0 7px;
+}
+
+.activity-list-heading p {
+  color: #9AA9B8;
+  font-size: 12px;
+  margin: 0;
+}
+
+/* ==========================================
+   7. ACTIVITY LIST
+========================================== */
+
+.activity-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ==========================================
+   8. ACTIVITY CARD
+========================================== */
+
+.activity-item {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+
+  display: flex;
+  align-items: flex-start;
+  gap: 17px;
+
+  padding: 20px;
+
+  background: #1B2835;
+  border: 1px solid #30404F;
+  border-radius: 12px;
+
+  transition: 0.2s ease;
+}
+
+.activity-item:hover {
+  border-color: #527FA3;
+  transform: translateY(-2px);
+}
+
+/* ==========================================
+   9. ACTIVITY TYPE ICONS
+========================================== */
+
+.activity-type-icon {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: 10px;
+
+  background: rgba(24, 182, 201, 0.12);
+  color: #18B6C9;
+}
+
+.activity-type-icon.scan {
+  color: #18B6C9;
+  background: rgba(24, 182, 201, 0.12);
+}
+
+.activity-type-icon.configuration {
+  color: #A78BFA;
+  background: rgba(167, 139, 250, 0.12);
+}
+
+.activity-type-icon.build {
+  color: #FBBF24;
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.activity-type-icon.deployment {
+  color: #4ADE80;
+  background: rgba(74, 222, 128, 0.12);
+}
+
+.activity-type-icon.post-deployment {
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.activity-type-icon.fix {
+  color: #FB923C;
+  background: rgba(251, 146, 60, 0.12);
+}
+
+/* ==========================================
+   10. ACTIVITY CONTENT
+========================================== */
+
+.activity-item-content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ==========================================
+   11. ACTIVITY HEADING
+========================================== */
+
+.activity-item-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 15px;
+  margin-bottom: 12px;
+}
+
+.activity-item-heading h3 {
+  color: #F1F5F9;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.5;
+  margin: 0 0 6px;
+}
+
+.activity-project-name {
+  display: block;
+  color: #18B6C9;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ==========================================
+   12. ACTIVITY STATUS
+========================================== */
+
+.activity-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 6px 11px;
+
+  border-radius: 20px;
+
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ADE80;
+}
+
+.activity-status.completed,
+.activity-status.success,
+.activity-status.passed {
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ADE80;
+}
+
+.activity-status.warning,
+.activity-status.partial {
+  background: rgba(251, 191, 36, 0.12);
+  color: #FBBF24;
+}
+
+.activity-status.failed,
+.activity-status.error,
+.activity-status.critical {
+  background: rgba(239, 68, 68, 0.12);
+  color: #F87171;
+}
+
+/* ==========================================
+   13. ACTIVITY SUMMARY
+========================================== */
+
+.activity-summary-text {
+  color: #CBD5E1;
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 10px 0;
+}
+
+.activity-summary-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 12px 0;
+}
+
+.activity-summary-details span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+
+  padding: 7px 10px;
+
+  background: #101820;
+  border: 1px solid #30404F;
+  border-radius: 6px;
+
+  color: #9AA9B8;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* ==========================================
+   14. ACTIVITY FOOTER
+========================================== */
+
+.activity-item-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px;
+
+  margin-top: 13px;
+  padding-top: 12px;
+
+  border-top: 1px solid #30404F;
+}
+
+.activity-item-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+
+  color: #9AA9B8;
+  font-size: 11px;
+}
+
+.activity-item-footer svg {
+  color: #18B6C9;
+  flex-shrink: 0;
+}
+
+/* ==========================================
+   15. EMPTY STATE
+========================================== */
+
+.activity-empty-state {
+  width: 100%;
+  box-sizing: border-box;
+
+  min-height: 270px;
+  padding: 50px 20px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  text-align: center;
+
+  background: #1B2835;
+  border: 1px dashed #30404F;
+  border-radius: 12px;
+}
+
+.activity-empty-icon {
+  width: 62px;
+  height: 62px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  margin-bottom: 17px;
+
+  background: rgba(24, 182, 201, 0.10);
+  border: 1px solid rgba(24, 182, 201, 0.2);
+  border-radius: 16px;
+
+  color: #18B6C9;
+}
+
+.activity-empty-state h3 {
+  color: #F1F5F9;
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0 0 9px;
+}
+
+.activity-empty-state p {
+  max-width: 440px;
+  color: #9AA9B8;
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 0;
+}
+
+/* ==========================================
+   16. ERROR MESSAGE
+========================================== */
+
+.activity-history-page .ai-error-message {
+  margin-top: 15px;
+}
+
+/* ==========================================
+   17. RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 1200px) {
+  .activity-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .activity-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .activity-history-page {
+    padding: 20px 15px;
+  }
+
+  .activity-history-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .activity-header-actions {
+    width: 100%;
+  }
+
+  .activity-refresh-btn,
+  .activity-clear-btn {
+    flex: 1;
+  }
+
+  .activity-filter-section {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .activity-search-box {
+    max-width: none;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .activity-filter-select {
+    width: 100%;
+  }
+
+  .activity-item-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .activity-status {
+    align-self: flex-start;
+  }
+}
+
+@media (max-width: 450px) {
+  .activity-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .activity-summary-card {
+    padding: 16px;
+  }
+
+  .activity-item {
+    padding: 15px;
+    gap: 11px;
+  }
+
+  .activity-type-icon {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+  }
+
+  .activity-item-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+  }
+}

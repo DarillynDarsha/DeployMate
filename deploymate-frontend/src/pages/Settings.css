@@ -1,0 +1,369 @@
+/* ==========================================
+   DEPLOYMATE - PREMIUM SETTINGS PAGE
+========================================== */
+
+/* ==========================================
+   1. MAIN SETTINGS PAGE
+========================================== */
+
+.settings-page {
+  width: 100%;
+  min-height: 100vh;
+  padding: 30px;
+  box-sizing: border-box;
+  background: #101820;
+  color: #F1F5F9;
+  font-family: "Inter", sans-serif;
+  overflow-x: hidden;
+}
+
+/* ==========================================
+   2. PAGE HEADER
+========================================== */
+
+.settings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+}
+
+.settings-header h2 {
+  color: #F1F5F9;
+  font-size: 26px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.settings-header p {
+  color: #9AA9B8;
+  font-size: 13px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* ==========================================
+   3. SETTINGS SECTION CARD
+========================================== */
+
+.settings-section {
+  width: 100%;
+  box-sizing: border-box;
+  background: #1B2835;
+  border: 1px solid #30404F;
+  border-radius: 13px;
+  padding: 22px 24px;
+  margin-bottom: 20px;
+  transition: border-color 0.2s ease;
+}
+
+.settings-section:hover {
+  border-color: #40596C;
+}
+
+/* ==========================================
+   4. SECTION HEADER
+========================================== */
+
+.settings-section-header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-bottom: 20px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #30404F;
+}
+
+.settings-section-header > svg {
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  background: rgba(24, 182, 201, 0.12);
+  color: #18B6C9;
+  border-radius: 10px;
+}
+
+.settings-section-header h3 {
+  color: #F1F5F9;
+  font-size: 15px;
+  font-weight: 650;
+  margin: 0 0 5px;
+}
+
+.settings-section-header p {
+  color: #9AA9B8;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* ==========================================
+   5. SETTING OPTION ROW
+========================================== */
+
+.settings-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  min-height: 76px;
+  padding: 16px 2px;
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(48, 64, 79, 0.65);
+}
+
+.settings-option:last-child {
+  border-bottom: none;
+  padding-bottom: 4px;
+}
+
+/* OPTION INFORMATION */
+
+.settings-option-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* OPTION ICON */
+
+.settings-option-icon {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(24, 182, 201, 0.08);
+  border: 1px solid rgba(24, 182, 201, 0.16);
+  border-radius: 9px;
+  color: #18B6C9;
+}
+
+.settings-option-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* OPTION TEXT */
+
+.settings-option-info h4 {
+  color: #F1F5F9;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+
+.settings-option-info p {
+  color: #9AA9B8;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* ==========================================
+   6. TOGGLE SWITCH
+========================================== */
+
+.settings-toggle {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  background: #526170;
+  border: 1px solid transparent;
+  border-radius: 30px;
+  cursor: pointer;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.settings-toggle span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: #FFFFFF;
+  border-radius: 50%;
+  transform: translateX(0);
+  transition: transform 0.25s ease;
+}
+
+/* ACTIVE TOGGLE */
+
+.settings-toggle.active {
+  background: #18B6C9;
+  border-color: #18B6C9;
+}
+
+.settings-toggle.active span {
+  transform: translateX(19px);
+}
+
+/* DISABLED TOGGLE */
+
+.settings-toggle.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.settings-toggle:disabled {
+  cursor: not-allowed;
+}
+
+/* TOGGLE FOCUS */
+
+.settings-toggle:focus-visible {
+  outline: 2px solid #18B6C9;
+  outline-offset: 4px;
+}
+
+/* ==========================================
+   7. SETTINGS ACTION BUTTONS
+========================================== */
+
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 25px;
+}
+
+.settings-reset-btn,
+.settings-save-btn {
+  min-height: 42px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* RESET BUTTON */
+
+.settings-reset-btn {
+  background: #1B2835;
+  border: 1px solid #30404F;
+  color: #B8C5D1;
+}
+
+.settings-reset-btn:hover {
+  background: #243443;
+  border-color: #527FA3;
+  color: #F1F5F9;
+}
+
+/* SAVE BUTTON */
+
+.settings-save-btn {
+  background: #18B6C9;
+  border: 1px solid #18B6C9;
+  color: #07151B;
+}
+
+.settings-save-btn:hover {
+  background: #159CAC;
+  border-color: #159CAC;
+  box-shadow: 0 4px 14px rgba(24, 182, 201, 0.18);
+}
+
+.settings-reset-btn:focus-visible,
+.settings-save-btn:focus-visible {
+  outline: 2px solid #18B6C9;
+  outline-offset: 3px;
+}
+
+.settings-reset-btn:active,
+.settings-save-btn:active {
+  transform: scale(0.98);
+}
+
+/* ==========================================
+   8. RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 900px) {
+
+  .settings-page {
+    padding: 25px 20px;
+  }
+
+  .settings-section {
+    padding: 20px;
+  }
+
+}
+
+/* ==========================================
+   9. MOBILE RESPONSIVENESS
+========================================== */
+
+@media (max-width: 600px) {
+
+  .settings-page {
+    padding: 20px 14px;
+  }
+
+  .settings-header {
+    margin-bottom: 22px;
+  }
+
+  .settings-header h2 {
+    font-size: 23px;
+  }
+
+  .settings-section {
+    padding: 17px;
+    border-radius: 11px;
+  }
+
+  .settings-section-header {
+    gap: 10px;
+  }
+
+  .settings-section-header > svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .settings-option {
+    gap: 12px;
+    padding: 16px 0;
+  }
+
+  .settings-option-info {
+    gap: 10px;
+  }
+
+  .settings-option-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .settings-option-info p {
+    font-size: 11px;
+  }
+
+  .settings-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .settings-reset-btn,
+  .settings-save-btn {
+    width: 100%;
+  }
+
+}

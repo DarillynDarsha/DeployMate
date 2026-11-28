@@ -1,0 +1,118 @@
+/* =========================================
+   DEPLOYMATE - GLOBAL ROOT STYLES
+========================================= */
+
+:root {
+  --text: #9ca3af;
+  --text-h: #f1f5f9;
+  --bg: #101820;
+  --border: #30404f;
+  --code-bg: #1f2937;
+  --accent: #18b6c9;
+  --accent-bg: rgba(24, 182, 201, 0.1);
+  --accent-border: rgba(24, 182, 201, 0.5);
+
+  --sans: "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
+  --heading: "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+
+  font: 16px/145% var(--sans);
+  letter-spacing: 0.18px;
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* =========================================
+   GLOBAL BOX SIZING
+========================================= */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* =========================================
+   FULL SCREEN DOCUMENT
+========================================= */
+
+html,
+body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  background: #101820;
+  overflow-x: hidden;
+}
+
+/* =========================================
+   REACT ROOT - FULL VIEWPORT WIDTH
+========================================= */
+
+#root {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  border: none;
+  display: block;
+  background: #101820;
+}
+
+/* =========================================
+   GLOBAL HEADINGS
+========================================= */
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--heading);
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+/* =========================================
+   CODE ELEMENTS
+========================================= */
+
+code,
+.counter {
+  font-family: var(--mono);
+  display: inline-flex;
+  border-radius: 4px;
+  color: var(--text-h);
+}
+
+code {
+  font-size: 15px;
+  line-height: 135%;
+  padding: 4px 8px;
+  background: var(--code-bg);
+}
+
+/* =========================================
+   RESPONSIVE GLOBAL SETTINGS
+========================================= */
+
+@media (max-width: 1024px) {
+  :root {
+    font-size: 15px;
+  }
+}

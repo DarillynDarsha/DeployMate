@@ -1,0 +1,457 @@
+/* ==========================================
+   DEPLOYMATE - POST DEPLOYMENT VERIFICATION
+   PREMIUM DARK THEME
+========================================== */
+
+/* ==========================================
+   MODAL OVERLAY
+========================================== */
+
+.post-deployment-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 11000;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 20px;
+
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(7px);
+}
+
+/* ==========================================
+   MAIN MODAL
+========================================== */
+
+.post-deployment-modal {
+  width: 100%;
+  max-width: 800px;
+  max-height: 90vh;
+
+  overflow-y: auto;
+
+  padding: 28px;
+
+  border: 1px solid #30404F;
+  border-radius: 16px;
+
+  background: #101820;
+  color: #F1F5F9;
+
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5);
+}
+
+/* ==========================================
+   HEADER
+========================================== */
+
+.post-deployment-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+
+  border-bottom: 1px solid #30404F;
+}
+
+.post-deployment-header span {
+  color: #18B6C9;
+
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.post-deployment-header h2 {
+  margin: 8px 0;
+
+  color: #F1F5F9;
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.post-deployment-header p {
+  margin: 0;
+
+  color: #9AA9B8;
+  font-size: 13px;
+}
+
+.post-deployment-header button {
+  width: 36px;
+  height: 36px;
+
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  border: 1px solid #30404F;
+  border-radius: 8px;
+
+  background: #1B2835;
+  color: #9AA9B8;
+
+  font-size: 23px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.post-deployment-header button:hover {
+  background: #30404F;
+  color: #F1F5F9;
+}
+
+/* ==========================================
+   URL INPUT SECTION
+========================================== */
+
+.post-deployment-modal form {
+  margin-bottom: 22px;
+}
+
+.post-deployment-modal form label {
+  display: block;
+
+  margin-bottom: 10px;
+
+  color: #F1F5F9;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.deployment-url-input {
+  display: flex;
+  gap: 10px;
+}
+
+.deployment-url-input input {
+  flex: 1;
+  min-width: 0;
+
+  padding: 13px;
+
+  border: 1px solid #30404F;
+  border-radius: 9px;
+
+  outline: none;
+
+  background: #1B2835;
+  color: #F1F5F9;
+
+  font-size: 13px;
+  transition: 0.2s;
+}
+
+.deployment-url-input input::placeholder {
+  color: #718096;
+}
+
+.deployment-url-input input:focus {
+  border-color: #18B6C9;
+  box-shadow: 0 0 0 3px rgba(24, 182, 201, 0.10);
+}
+
+.deployment-url-input button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+
+  padding: 12px 18px;
+
+  border: none;
+  border-radius: 9px;
+
+  background: #18B6C9;
+  color: #101820;
+
+  font-size: 13px;
+  font-weight: 700;
+
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.deployment-url-input button:hover:not(:disabled) {
+  background: #159AAA;
+}
+
+.deployment-url-input button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ==========================================
+   ERROR MESSAGE
+========================================== */
+
+.post-deployment-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  padding: 13px;
+  margin-bottom: 18px;
+
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: 9px;
+
+  background: rgba(239, 68, 68, 0.10);
+  color: #FCA5A5;
+
+  font-size: 13px;
+}
+
+/* ==========================================
+   VERIFICATION REPORT
+========================================== */
+
+.post-deployment-report {
+  padding-top: 22px;
+
+  border-top: 1px solid #30404F;
+}
+
+/* ==========================================
+   VERIFICATION STATUS
+========================================== */
+
+.post-deployment-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.post-deployment-status div > span {
+  color: #18B6C9;
+
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.post-deployment-status h3 {
+  margin: 7px 0;
+
+  color: #F1F5F9;
+  font-size: 20px;
+}
+
+.verification-badge {
+  padding: 8px 12px;
+
+  border: 1px solid rgba(74, 222, 128, 0.2);
+  border-radius: 20px;
+
+  background: rgba(74, 222, 128, 0.10);
+  color: #4ADE80;
+
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ==========================================
+   SUMMARY CARDS
+========================================== */
+
+.post-deployment-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+
+  margin-bottom: 25px;
+}
+
+.post-deployment-summary div {
+  min-width: 0;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  padding: 17px;
+
+  border: 1px solid #30404F;
+  border-radius: 11px;
+
+  background: #1B2835;
+}
+
+.post-deployment-summary span {
+  color: #9AA9B8;
+  font-size: 11px;
+}
+
+.post-deployment-summary strong {
+  color: #F1F5F9;
+  font-size: 20px;
+}
+
+/* ==========================================
+   VERIFICATION CHECKS
+========================================== */
+
+.post-deployment-section-title {
+  margin-bottom: 14px;
+
+  color: #F1F5F9;
+  font-size: 16px;
+}
+
+.post-deployment-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.post-deployment-check {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 12px;
+  padding: 15px;
+
+  border: 1px solid #30404F;
+  border-radius: 10px;
+
+  background: #1B2835;
+}
+
+.post-deployment-check strong {
+  color: #F1F5F9;
+  font-size: 13px;
+}
+
+.post-deployment-check p {
+  margin: 6px 0 0;
+
+  color: #9AA9B8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ==========================================
+   CHECK STATUS BADGES
+========================================== */
+
+.check-status {
+  padding: 6px 10px;
+
+  border-radius: 20px;
+
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.check-status.passed {
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ADE80;
+}
+
+.check-status.warning {
+  background: rgba(251, 191, 36, 0.12);
+  color: #FBBF24;
+}
+
+.check-status.failed {
+  background: rgba(239, 68, 68, 0.12);
+  color: #F87171;
+}
+
+/* ==========================================
+   DETECTED ISSUES
+========================================== */
+
+.post-deployment-issues {
+  margin-top: 22px;
+}
+
+.post-deployment-issues h3 {
+  margin-bottom: 12px;
+
+  color: #F1F5F9;
+  font-size: 15px;
+}
+
+.post-deployment-issues > div {
+  padding: 14px;
+  margin-bottom: 10px;
+
+  border: 1px solid rgba(249, 115, 22, 0.22);
+  border-radius: 9px;
+
+  background: rgba(249, 115, 22, 0.08);
+}
+
+.post-deployment-issues strong {
+  color: #FB923C;
+  font-size: 11px;
+}
+
+.post-deployment-issues p {
+  margin: 7px 0;
+
+  color: #F1F5F9;
+  font-size: 13px;
+}
+
+.post-deployment-issues small {
+  color: #9AA9B8;
+  line-height: 1.5;
+}
+
+/* ==========================================
+   DISCLAIMER
+========================================== */
+
+.post-deployment-disclaimer {
+  margin-top: 20px;
+
+  color: #9AA9B8;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* ==========================================
+   RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 600px) {
+
+  .post-deployment-overlay {
+    padding: 10px;
+  }
+
+  .post-deployment-modal {
+    padding: 18px;
+    max-height: 95vh;
+  }
+
+  .deployment-url-input {
+    flex-direction: column;
+  }
+
+  .post-deployment-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .post-deployment-check {
+    align-items: flex-start;
+  }
+
+  .post-deployment-status {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+}

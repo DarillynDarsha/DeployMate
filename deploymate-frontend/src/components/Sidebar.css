@@ -1,0 +1,195 @@
+/* ==========================================
+   DEPLOYMATE - SIDEBAR STYLES
+========================================== */
+
+/* Main Sidebar */
+
+.sidebar {
+  width: 250px;
+  height: 100vh;
+  background: #0B1118;
+  border-right: 1px solid #30404F;
+
+  display: flex;
+  flex-direction: column;
+
+  position: fixed;
+  top: 0;
+  left: 0;
+
+  z-index: 100;
+  font-family: "Inter", sans-serif;
+}
+
+/* ==========================================
+   BRAND SECTION
+========================================== */
+
+.sidebar-brand {
+  height: 85px;
+  padding: 0 22px;
+
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  border-bottom: 1px solid #30404F;
+}
+
+.brand-mark {
+  width: 38px;
+  height: 38px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: #18B6C9;
+  color: #101820;
+
+  font-size: 23px;
+  font-weight: 800;
+
+  border-radius: 10px;
+}
+
+.brand-details h2 {
+  color: #F1F5F9;
+  font-size: 19px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.brand-details h2 span {
+  color: #18B6C9;
+}
+
+.brand-details p {
+  color: #9AA9B8;
+  font-size: 10px;
+  margin: 4px 0 0;
+  letter-spacing: 0.5px;
+}
+
+/* ==========================================
+   NAVIGATION SECTION
+========================================== */
+
+.sidebar-navigation {
+  flex: 1;
+  padding: 20px 13px;
+  overflow-y: auto;
+}
+
+.sidebar-section {
+  margin-bottom: 24px;
+}
+
+.sidebar-section-title {
+  color: #718096;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+
+  padding: 0 10px;
+  margin-bottom: 10px;
+}
+
+/* Navigation Links */
+
+.sidebar-link {
+  height: 42px;
+  padding: 0 11px;
+
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  color: #9AA9B8;
+  text-decoration: none;
+
+  font-size: 12.5px;
+  font-weight: 500;
+
+  border-radius: 6px;
+  margin-bottom: 4px;
+
+  transition: 0.2s ease;
+}
+
+.sidebar-link:hover {
+  background: #1B2835;
+  color: #F1F5F9;
+}
+
+/* ==========================================
+   USER PROFILE SECTION
+========================================== */
+
+.sidebar-profile {
+  height: 75px;
+  padding: 0 18px;
+
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  border-top: 1px solid #30404F;
+}
+
+.profile-avatar {
+  width: 36px;
+  height: 36px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: #1B2835;
+  border: 1px solid #18B6C9;
+
+  color: #18B6C9;
+  font-weight: 700;
+
+  border-radius: 50%;
+}
+
+.profile-info h4 {
+  color: #F1F5F9;
+  font-size: 12px;
+  margin: 0 0 4px;
+}
+
+.profile-info p {
+  color: #9AA9B8;
+  font-size: 10px;
+  margin: 0;
+}
+
+/* ==========================================
+   RESPONSIVE SIDEBAR
+========================================== */
+
+@media (max-width: 768px) {
+  .sidebar {
+    width: 220px;
+  }
+}
+/* ==========================================
+   SIDEBAR BUTTON NAVIGATION
+========================================== */
+
+.sidebar-link {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.sidebar-link.active {
+  background: rgba(24, 182, 201, 0.12);
+  color: #18B6C9;
+}
