@@ -29,10 +29,13 @@ import PostDeploymentVerification from "../components/PostDeploymentVerification
 import "./Deployment.css";
 
 // ==========================================
-// STORAGE CONFIGURATION
+// API CONFIGURATION
 // ==========================================
 
-const PROJECT_STORAGE_KEY = "deploymate_projects";
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+const PROJECTS_ENDPOINT = `${API_BASE_URL}/api/projects`;
 
 // ==========================================
 // DEPLOYMENT CENTER COMPONENT
@@ -41,6 +44,8 @@ const PROJECT_STORAGE_KEY = "deploymate_projects";
 function Deployment() {
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
+
+  const [projectsLoading, setProjectsLoading] = useState(true);
 
   const [loading, setLoading] = useState(false);
   const [activeAction, setActiveAction] = useState("");
@@ -54,22 +59,104 @@ function Deployment() {
   const [showPostDeployment, setShowPostDeployment] = useState(false);
 
   // ==========================================
-  // LOAD REGISTERED PROJECTS
+  // LOAD AUTHENTICATED USER PROJECTS
   // ==========================================
 
   useEffect(() => {
-    try {
-      const savedProjects = JSON.parse(
-        localStorage.getItem(PROJECT_STORAGE_KEY) || "[]"
-      );
+    const controller = new AbortController();
 
-      setProjects(
-        Array.isArray(savedProjects) ? savedProjects : []
-      );
-    } catch (err) {
-      console.error("Unable to load projects:", err);
-      setProjects([]);
-    }
+    const loadProjects = async () => {
+      setProjectsLoading(true);
+      setError("");
+
+      try {
+        const token = localStorage.getItem("deploymate_token");
+
+        if (!token) {
+          throw new Error(
+            "Authentication required. Please login again."
+          );
+        }
+
+        const response = await fetch(PROJECTS_ENDPOINT, {
+          method: "GET",
+
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+
+          signal: controller.signal,
+        });
+
+        const payload = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            payload.message || "Unable to load your projects."
+          );
+        }
+
+        const userProjects = Array.isArray(payload.projects)
+          ? payload.projects
+          : [];
+
+        const normalizedProjects = userProjects.map((project) => ({
+          ...project,
+
+          id: String(project._id || project.id),
+
+          name: project.name || "Untitled Project",
+
+          stack: Array.isArray(project.stack)
+            ? project.stack
+            : [],
+
+          folderAccess: project.folderAccess || null,
+        }));
+
+        if (!controller.signal.aborted) {
+          setProjects(normalizedProjects);
+
+          // Remove a previously selected project
+          // if it does not belong to the authenticated user.
+
+          setSelectedProjectId((currentId) => {
+            const stillExists = normalizedProjects.some(
+              (project) => String(project.id) === String(currentId)
+            );
+
+            return stillExists ? currentId : "";
+          });
+        }
+      } catch (err) {
+        if (err.name === "AbortError") return;
+
+        console.error(
+          "Unable to load authenticated projects:",
+          err
+        );
+
+        if (!controller.signal.aborted) {
+          setProjects([]);
+          setSelectedProjectId("");
+
+          setError(
+            err.message || "Unable to load registered projects."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setProjectsLoading(false);
+        }
+      }
+    };
+
+    loadProjects();
+
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   // ==========================================
@@ -126,8 +213,8 @@ function Deployment() {
   // SAVE DEPLOYMENT ACTIVITY
   // ==========================================
 
-  const recordActivity = (project, type, title, result) => {
-    saveProjectActivity(project.id, {
+  const recordActivity = async (project, type, title, result) => {
+    await saveProjectActivity(project.id, {
       type,
       title,
       projectName: project.name,
@@ -160,7 +247,7 @@ function Deployment() {
 
       setBuildResults(finalResult);
 
-      recordActivity(
+      await recordActivity(
         project,
         "BUILD",
         "Build Verification Completed",
@@ -193,6 +280,7 @@ function Deployment() {
         await getLatestProjectFiles();
 
       // Run shared configuration scanner
+
       const configurationResults =
         await scanProjectConfiguration(
           files,
@@ -200,6 +288,7 @@ function Deployment() {
         );
 
       // Save configuration results
+
       try {
         localStorage.setItem(
           `deploymate_config_${project.id}`,
@@ -213,6 +302,7 @@ function Deployment() {
       }
 
       // Run deployment readiness check
+
       const result = await checkDeploymentReadiness(
         files,
         configurationResults
@@ -225,7 +315,7 @@ function Deployment() {
 
       setReadinessResults(finalResult);
 
-      recordActivity(
+      await recordActivity(
         project,
         "DEPLOYMENT",
         "Deployment Readiness Check Completed",
@@ -280,12 +370,12 @@ function Deployment() {
   // POST-DEPLOYMENT ACTIVITY
   // ==========================================
 
-  const handlePostDeploymentComplete = (result) => {
+  const handlePostDeploymentComplete = async (result) => {
     const project = getSelectedProject();
 
     if (!project) return;
 
-    recordActivity(
+    await recordActivity(
       project,
       "POST_DEPLOYMENT",
       "Post-Deployment Verification",
@@ -542,10 +632,14 @@ function Deployment() {
               setSelectedProjectId(event.target.value);
               clearPreviousResults();
             }}
-            disabled={loading}
+            disabled={loading || projectsLoading}
           >
             <option value="">
-              Choose a project
+              {projectsLoading
+                ? "Loading your projects..."
+                : projects.length === 0
+                ? "No registered projects found"
+                : "Choose a project"}
             </option>
 
             {projects.map((project) => (

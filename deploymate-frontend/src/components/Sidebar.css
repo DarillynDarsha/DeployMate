@@ -21,9 +21,7 @@
   font-family: "Inter", sans-serif;
 }
 
-/* ==========================================
-   BRAND SECTION
-========================================== */
+/* BRAND SECTION */
 
 .sidebar-brand {
   height: 85px;
@@ -34,6 +32,7 @@
   gap: 12px;
 
   border-bottom: 1px solid #30404F;
+  flex-shrink: 0;
 }
 
 .brand-mark {
@@ -71,9 +70,7 @@
   letter-spacing: 0.5px;
 }
 
-/* ==========================================
-   NAVIGATION SECTION
-========================================== */
+/* NAVIGATION */
 
 .sidebar-navigation {
   flex: 1;
@@ -95,9 +92,8 @@
   margin-bottom: 10px;
 }
 
-/* Navigation Links */
-
 .sidebar-link {
+  width: 100%;
   height: 42px;
   padding: 0 11px;
 
@@ -111,8 +107,14 @@
   font-size: 12.5px;
   font-weight: 500;
 
+  border: none;
+  background: transparent;
   border-radius: 6px;
   margin-bottom: 4px;
+
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
 
   transition: 0.2s ease;
 }
@@ -122,24 +124,29 @@
   color: #F1F5F9;
 }
 
-/* ==========================================
-   USER PROFILE SECTION
-========================================== */
+.sidebar-link.active {
+  background: rgba(24, 182, 201, 0.12);
+  color: #18B6C9;
+}
+
+/* USER PROFILE */
 
 .sidebar-profile {
-  height: 75px;
-  padding: 0 18px;
+  min-height: 75px;
+  padding: 0 15px;
 
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 
   border-top: 1px solid #30404F;
+  flex-shrink: 0;
 }
 
 .profile-avatar {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
 
   display: flex;
   align-items: center;
@@ -149,15 +156,26 @@
   border: 1px solid #18B6C9;
 
   color: #18B6C9;
+  font-size: 14px;
   font-weight: 700;
 
   border-radius: 50%;
 }
 
+.profile-info {
+  flex: 1;
+  min-width: 0;
+}
+
 .profile-info h4 {
   color: #F1F5F9;
   font-size: 12px;
+  font-weight: 600;
   margin: 0 0 4px;
+
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .profile-info p {
@@ -166,30 +184,37 @@
   margin: 0;
 }
 
-/* ==========================================
-   RESPONSIVE SIDEBAR
-========================================== */
+/* LOGOUT BUTTON */
+
+.profile-logout {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+
+  color: #94A3B8;
+  cursor: pointer;
+
+  transition: 0.2s ease;
+}
+
+.profile-logout:hover {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.25);
+  color: #F87171;
+}
+
+/* RESPONSIVE */
 
 @media (max-width: 768px) {
   .sidebar {
     width: 220px;
   }
-}
-/* ==========================================
-   SIDEBAR BUTTON NAVIGATION
-========================================== */
-
-.sidebar-link {
-  width: 100%;
-  border: none;
-  background: transparent;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-}
-
-.sidebar-link.active {
-  background: rgba(24, 182, 201, 0.12);
-  color: #18B6C9;
 }

@@ -1,11 +1,14 @@
 // ==========================================
 // DEPLOYMATE - MY PROJECTS
-// Project Management + Project Scanning
-// Automatic Scan + Persistent Folder Access
-// Backend Scanner + Testing Findings
+// MongoDB Account-Based Project Management
+// JWT Authentication
+// Backend Scanner + Automatic Scanning
+// Persistent Folder Access + Testing Findings
 // ==========================================
 
 import React, { useEffect, useRef, useState } from "react";
+
+import { useAuth } from "../context/AuthContext";
 
 import { scanProjectWithBackend } from "../utils/backendProjectScanner";
 
@@ -29,59 +32,117 @@ import {
 import "./Projects.css";
 
 // ==========================================
-// INITIAL PROJECT DATA
+// 1. BACKEND API CONFIGURATION
 // ==========================================
 
-const initialProjects = [
-  {
-    id: 1,
-    name: "SpendWise",
-    description: "Personal finance management application",
-    stack: ["React", "Spring Boot", "MySQL"],
-    folderPath: "",
-    folderAccess: "not-linked",
-    status: "Not Scanned",
-    lastScan: "Not scanned",
-    issues: 0,
-    critical: 0,
-    scanResults: [],
-    testingFindings: [],
-  },
-  {
-    id: 2,
-    name: "Job Portal",
-    description: "Full-stack job search and recruitment platform",
-    stack: ["HTML", "CSS", "Java", "MySQL"],
-    folderPath: "",
-    folderAccess: "not-linked",
-    status: "Not Scanned",
-    lastScan: "Not scanned",
-    issues: 0,
-    critical: 0,
-    scanResults: [],
-    testingFindings: [],
-  },
-  {
-    id: 3,
-    name: "Portfolio",
-    description: "Personal developer portfolio website",
-    stack: ["React", "CSS", "JavaScript"],
-    folderPath: "",
-    folderAccess: "not-linked",
-    status: "Not Scanned",
-    lastScan: "Not scanned",
-    issues: 0,
-    critical: 0,
-    scanResults: [],
-    testingFindings: [],
-  },
-];
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-const STORAGE_KEY = "deploymate_projects";
+const PROJECTS_ENDPOINT = `${API_BASE_URL}/api/projects`;
 
 // ==========================================
-// COMMON ISSUE CARD COMPONENT
-// Used for deployment and testing findings
+// 2. AUTHENTICATED API REQUEST
+// ==========================================
+
+async function projectApiRequest(endpoint, token, options = {}) {
+  if (!token) {
+    throw new Error("Your session has expired. Please login again.");
+  }
+
+  let response;
+
+  try {
+    response = await fetch(endpoint, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    });
+  } catch {
+    throw new Error(
+      "Unable to connect to DeployMate backend. Please check your connection."
+    );
+  }
+
+  let payload;
+
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("Backend returned an invalid response.");
+  }
+
+  if (!response.ok || payload.success === false) {
+    if (response.status === 401) {
+      throw new Error("Your session has expired. Please login again.");
+    }
+
+    if (response.status === 403) {
+      throw new Error("You do not have permission to access this project.");
+    }
+
+    throw new Error(
+      payload.message ||
+        `Request failed. Server returned ${response.status}.`
+    );
+  }
+
+  return payload;
+}
+
+// ==========================================
+// 3. NORMALIZE MONGODB PROJECT
+// ==========================================
+
+function normalizeProject(project) {
+  return {
+    ...project,
+
+    id: String(project._id || project.id),
+
+    name: project.name || "Untitled Project",
+
+    description: project.description || "",
+
+    stack: Array.isArray(project.stack)
+      ? project.stack
+      : [],
+
+    status: project.status || "Not Scanned",
+
+    lastScan: project.lastScan
+      ? new Date(project.lastScan).toLocaleString("en-IN", {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "Not scanned",
+
+    issues: Number(project.issues) || 0,
+
+    critical: Number(project.critical) || 0,
+
+    scanResults: Array.isArray(project.scanResults)
+      ? project.scanResults
+      : [],
+
+    testingFindings: Array.isArray(project.testingFindings)
+      ? project.testingFindings
+      : [],
+
+    scannedFiles: Number(project.scannedFiles) || 0,
+
+    totalFiles: Number(project.totalFiles) || 0,
+
+    folderPath: project.folderPath || "",
+
+    folderAccess: project.folderAccess || "not-linked",
+  };
+}
+
+// ==========================================
+// 4. COMMON ISSUE CARD COMPONENT
 // ==========================================
 
 const ScanFindingCard = ({ issue, index }) => {
@@ -103,11 +164,7 @@ const ScanFindingCard = ({ issue, index }) => {
       className="scan-issue-card"
       key={`${issue.file || "issue"}-${index}`}
     >
-
-      {/* FINDING HEADER */}
-
       <div className="scan-issue-header">
-
         <strong>
           {issue.type || "Detected Finding"}
         </strong>
@@ -115,16 +172,11 @@ const ScanFindingCard = ({ issue, index }) => {
         <span className={`severity-${safeSeverity}`}>
           {issue.severity || "Low"}
         </span>
-
       </div>
-
-      {/* FINDING DESCRIPTION */}
 
       <p>
         {issue.message || "No description available."}
       </p>
-
-      {/* FILE LOCATION */}
 
       <small>
         File: {issue.file || "Unknown file"}
@@ -136,70 +188,34 @@ const ScanFindingCard = ({ issue, index }) => {
         </small>
       )}
 
-      {/* SUGGESTED FIX */}
-
       <div className="scan-issue-suggestion">
-
         <strong>Suggested Fix</strong>
 
         <p>
           {issue.suggestion ||
             "Review this finding and update the affected configuration."}
         </p>
-
       </div>
-
     </div>
   );
 };
 
 // ==========================================
-// PROJECTS COMPONENT
+// 5. PROJECTS COMPONENT
 // ==========================================
 
 function Projects() {
+  const { token } = useAuth();
 
   // ==========================================
   // PROJECT DATA
   // ==========================================
 
-  const [projects, setProjects] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+  const [projects, setProjects] = useState([]);
 
-      const parsed = saved
-        ? JSON.parse(saved)
-        : initialProjects;
+  const [projectsLoading, setProjectsLoading] = useState(true);
 
-      return Array.isArray(parsed)
-        ? parsed.map((project) => ({
-            ...project,
-
-            stack: Array.isArray(project.stack)
-              ? project.stack
-              : [],
-
-            scanResults: Array.isArray(project.scanResults)
-              ? project.scanResults
-              : [],
-
-            testingFindings: Array.isArray(project.testingFindings)
-              ? project.testingFindings
-              : [],
-
-            issues: Number(project.issues) || 0,
-
-            critical: Number(project.critical) || 0,
-
-            folderAccess:
-              project.folderAccess || "not-linked",
-          }))
-        : initialProjects;
-
-    } catch {
-      return initialProjects;
-    }
-  });
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
 
   // ==========================================
   // PAGE STATES
@@ -224,7 +240,7 @@ function Projects() {
     useState(null);
 
   // ==========================================
-  // FOLDER SELECTION AND SCAN REFERENCES
+  // REFERENCES
   // ==========================================
 
   const folderInputRef = useRef(null);
@@ -234,26 +250,67 @@ function Projects() {
   const autoScanStartedRef = useRef(false);
 
   // ==========================================
-  // SAVE PROJECT DATA
+  // 6. LOAD LOGGED-IN USER PROJECTS
+  // MONGODB IS THE SOURCE OF TRUTH
   // ==========================================
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(projects)
-      );
-    } catch (error) {
-      console.error(
-        "Unable to save projects:",
-        error
-      );
+    let cancelled = false;
+
+    const loadProjects = async () => {
+      setProjectsLoading(true);
+      setProjectsLoaded(false);
+
+      try {
+        const payload = await projectApiRequest(
+          PROJECTS_ENDPOINT,
+          token
+        );
+
+        if (cancelled) return;
+
+        const userProjects = Array.isArray(payload.projects)
+          ? payload.projects.map(normalizeProject)
+          : [];
+
+        setProjects(userProjects);
+
+        setScanError("");
+      } catch (error) {
+        if (cancelled) return;
+
+        console.error(
+          "Unable to load account projects:",
+          error
+        );
+
+        setProjects([]);
+
+        setScanError(error.message);
+      } finally {
+        if (!cancelled) {
+          setProjectsLoading(false);
+          setProjectsLoaded(true);
+        }
+      }
+    };
+
+    if (token) {
+      loadProjects();
+    } else {
+      setProjects([]);
+      setProjectsLoading(false);
+      setProjectsLoaded(true);
     }
-  }, [projects]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   // ==========================================
-  // COMMON PROJECT SCANNING FUNCTION
-  // Supports Manual and Automatic Scanning
+  // 7. COMMON PROJECT SCANNING FUNCTION
+  // MANUAL + AUTOMATIC SCANNING
   // ==========================================
 
   const processProjectFiles = async (
@@ -263,17 +320,20 @@ function Projects() {
     persistentAccess = false,
     showReport = true
   ) => {
-
     if (!files || files.length === 0) {
       throw new Error(
         "No files found in the selected folder."
       );
     }
 
+    if (!token) {
+      throw new Error(
+        "Your session has expired. Please login again."
+      );
+    }
+
     setScanning(true);
-
     setScanError("");
-
     setFolderMessage("");
 
     if (showReport) {
@@ -287,20 +347,19 @@ function Projects() {
 
     const isNewProject = !existingProject;
 
-    const projectId = targetId;
-
     const projectName =
       existingProject?.name || folderName;
 
     try {
-
       // --------------------------------------
-      // RUN CENTRAL BACKEND PROJECT SCANNER
+      // RUN BACKEND SCANNER
       // --------------------------------------
 
       const result = await scanProjectWithBackend(files);
 
-      const scannedDate = new Date().toLocaleString(
+      const scannedAt = new Date();
+
+      const scannedDate = scannedAt.toLocaleString(
         "en-IN",
         {
           dateStyle: "medium",
@@ -309,8 +368,7 @@ function Projects() {
       );
 
       // --------------------------------------
-      // SEPARATE DEPLOYMENT ISSUES
-      // AND TESTING CONFIGURATION FINDINGS
+      // SEPARATE SCAN FINDINGS
       // --------------------------------------
 
       const issues = Array.isArray(result.issues)
@@ -326,12 +384,10 @@ function Projects() {
       const summary = result.summary || {};
 
       // --------------------------------------
-      // PREPARE UPDATED PROJECT INFORMATION
+      // PREPARE PROJECT DATA
       // --------------------------------------
 
-      const updatedProject = {
-        id: projectId,
-
+      const projectData = {
         name: projectName,
 
         description:
@@ -343,17 +399,10 @@ function Projects() {
             ? result.stack
             : existingProject?.stack || [],
 
-        folderPath: folderName,
-
-        folderAccess: persistentAccess
-          ? "persistent"
-          : "session-only",
-
         status: "Completed",
 
-        lastScan: scannedDate,
+        lastScan: scannedAt.toISOString(),
 
-        // Only deployment issues are counted here.
         issues:
           summary.totalIssues ?? issues.length,
 
@@ -371,56 +420,118 @@ function Projects() {
           summary.totalFiles ?? files.length,
       };
 
-      // --------------------------------------
-      // UPDATE PROJECT STATE
-      // --------------------------------------
+      // ======================================
+      // SAVE / UPDATE PROJECT IN MONGODB
+      // ======================================
+
+      let savedProject;
 
       if (isNewProject) {
+        // ----------------------------------
+        // CREATE NEW ACCOUNT-OWNED PROJECT
+        // ----------------------------------
 
-        setProjects((previous) => [
-          ...previous,
-          updatedProject,
-        ]);
-
-      } else {
-
-        setProjects((previous) =>
-          previous.map((project) =>
-            String(project.id) === String(projectId)
-              ? {
-                  ...project,
-                  ...updatedProject,
-                }
-              : project
-          )
+        const payload = await projectApiRequest(
+          PROJECTS_ENDPOINT,
+          token,
+          {
+            method: "POST",
+            body: JSON.stringify(projectData),
+          }
         );
 
+        savedProject = normalizeProject(
+          payload.project
+        );
+
+        // ----------------------------------
+        // MOVE FOLDER HANDLE TO MONGODB ID
+        // ----------------------------------
+
+        if (persistentAccess) {
+          try {
+            await saveProjectDirectoryHandle(
+              savedProject.id,
+              await getProjectDirectoryHandle(targetId).then(
+                (saved) => saved?.directoryHandle
+              )
+            );
+
+            await removeProjectDirectoryHandle(targetId);
+          } catch (error) {
+            console.warn(
+              "Folder handle migration skipped:",
+              error
+            );
+          }
+        }
+      } else {
+        // ----------------------------------
+        // UPDATE EXISTING ACCOUNT PROJECT
+        // ----------------------------------
+
+        const payload = await projectApiRequest(
+          `${PROJECTS_ENDPOINT}/${encodeURIComponent(targetId)}`,
+          token,
+          {
+            method: "PUT",
+            body: JSON.stringify(projectData),
+          }
+        );
+
+        savedProject = normalizeProject(
+          payload.project
+        );
       }
 
-      // --------------------------------------
+      const projectId = savedProject.id;
+
+      // ======================================
+      // UPDATE FRONTEND PROJECT STATE
+      // ======================================
+
+      setProjects((previous) => {
+        if (isNewProject) {
+          return [...previous, savedProject];
+        }
+
+        return previous.map((project) =>
+          String(project.id) === String(projectId)
+            ? savedProject
+            : project
+        );
+      });
+
+      // ======================================
       // CACHE PROJECT FILES
-      // --------------------------------------
+      // ======================================
 
-      cacheProjectFiles(
-        projectId,
-        files
-      );
-
-      // --------------------------------------
-      // SHARE FILES WITH OTHER MODULES
-      // --------------------------------------
+      cacheProjectFiles(projectId, files);
 
       selectedProjectFilesByIdRef.current[
         String(projectId)
       ] = files;
 
-      // --------------------------------------
+      // ======================================
+      // UPDATE SELECTED PROJECT MODAL
+      // ======================================
+
+      setSelectedProject((previous) => {
+        if (
+          previous &&
+          String(previous.id) === String(projectId)
+        ) {
+          return savedProject;
+        }
+
+        return previous;
+      });
+
+      // ======================================
       // DISPLAY SCAN REPORT
-      // Manual scans only
-      // --------------------------------------
+      // ======================================
 
       if (showReport) {
-
         setScanReport({
           projectId,
 
@@ -449,21 +560,21 @@ function Projects() {
               summary.lowIssues ?? 0,
 
             testingFindings:
-              summary.testingFindings ?? testingFindings.length,
+              summary.testingFindings ??
+              testingFindings.length,
           },
 
           issues,
 
           testingFindings,
         });
-
       }
 
-      // --------------------------------------
+      // ======================================
       // SAVE ACTIVITY HISTORY
-      // --------------------------------------
+      // ======================================
 
-      saveProjectActivity(projectId, {
+      await saveProjectActivity(projectId, {
         type: "SCAN",
 
         title: "Project Scan Completed",
@@ -473,13 +584,13 @@ function Projects() {
         projectName,
 
         summary: {
-          totalFiles: updatedProject.totalFiles,
+          totalFiles: savedProject.totalFiles,
 
-          scannedFiles: updatedProject.scannedFiles,
+          scannedFiles: savedProject.scannedFiles,
 
-          totalIssues: updatedProject.issues,
+          totalIssues: savedProject.issues,
 
-          criticalIssues: updatedProject.critical,
+          criticalIssues: savedProject.critical,
 
           testingFindings: testingFindings.length,
         },
@@ -487,117 +598,79 @@ function Projects() {
         report: result,
       });
 
-      // --------------------------------------
-      // MANUAL SCAN SUCCESS MESSAGE
-      // --------------------------------------
+      // ======================================
+      // SUCCESS MESSAGE
+      // ======================================
 
       if (!persistentAccess) {
-
         setFolderMessage(
           "Project scanned successfully. Folder access is available for this browser session only."
         );
-
       }
-
     } catch (error) {
-
       console.error(
         "Project scanning failed:",
         error
       );
 
       throw error;
-
     } finally {
-
       setScanning(false);
 
       activeProjectIdRef.current = null;
 
       setActiveScanProjectId(null);
-
     }
-
   };
 
   // ==========================================
-  // AUTOMATIC PROJECT SCANNING
-  // Reads Settings and Scans Saved Folders
+  // 8. AUTOMATIC PROJECT SCANNING
   // ==========================================
 
   useEffect(() => {
-
     let cancelled = false;
 
     const runAutomaticScans = async () => {
-
-      // --------------------------------------
-      // PREVENT DUPLICATE AUTOMATIC SCANS
-      // --------------------------------------
-
-      if (autoScanStartedRef.current) {
+      if (
+        !projectsLoaded ||
+        projectsLoading ||
+        !token ||
+        autoScanStartedRef.current
+      ) {
         return;
       }
-
-      // --------------------------------------
-      // READ AUTOMATIC SCAN SETTING
-      // --------------------------------------
 
       let settings = {};
 
       try {
-
         settings = JSON.parse(
           localStorage.getItem("deploymate_settings") || "{}"
         );
-
       } catch (error) {
-
         console.error(
           "Unable to read automatic scan settings:",
           error
         );
 
         return;
-
       }
 
       if (settings.autoScan !== true) {
         return;
       }
 
-      // --------------------------------------
-      // MARK AUTOMATIC SCAN AS STARTED
-      // --------------------------------------
-
       autoScanStartedRef.current = true;
 
       setAutoScanning(true);
-
       setScanError("");
-
       setFolderMessage("");
 
-      // --------------------------------------
-      // PROCESS SAVED PROJECTS SEQUENTIALLY
-      // --------------------------------------
-
       for (const project of projects) {
-
-        if (cancelled) {
-          break;
-        }
+        if (cancelled) break;
 
         try {
-
-          // ----------------------------------
-          // RETRIEVE SAVED DIRECTORY HANDLE
-          // ----------------------------------
-
           const savedFolder =
-            await getProjectDirectoryHandle(
-              project.id
-            );
+            await getProjectDirectoryHandle(project.id);
 
           if (
             !savedFolder ||
@@ -606,10 +679,6 @@ function Projects() {
             continue;
           }
 
-          // ----------------------------------
-          // CHECK EXISTING DIRECTORY PERMISSION
-          // ----------------------------------
-
           const hasPermission =
             await checkDirectoryPermission(
               savedFolder.directoryHandle,
@@ -617,18 +686,12 @@ function Projects() {
             );
 
           if (!hasPermission) {
-
             console.info(
               `Automatic scan skipped: Permission unavailable for ${project.name}`
             );
 
             continue;
-
           }
-
-          // ----------------------------------
-          // READ LATEST PROJECT FILES
-          // ----------------------------------
 
           const files =
             await getFilesFromDirectoryHandle(
@@ -636,19 +699,9 @@ function Projects() {
               false
             );
 
-          if (cancelled) {
-            break;
-          }
-
-          // ----------------------------------
-          // UPDATE ACTIVE SCAN PROJECT
-          // ----------------------------------
+          if (cancelled) break;
 
           setActiveScanProjectId(project.id);
-
-          // ----------------------------------
-          // RUN AUTOMATIC PROJECT SCAN
-          // ----------------------------------
 
           await processProjectFiles(
             files,
@@ -662,34 +715,22 @@ function Projects() {
 
             false
           );
-
         } catch (error) {
-
           console.warn(
             `Automatic scan skipped for ${project.name}:`,
             error
           );
-
         }
-
       }
 
-      // --------------------------------------
-      // AUTOMATIC SCAN COMPLETION
-      // --------------------------------------
-
       if (!cancelled) {
-
         setAutoScanning(false);
-
         setActiveScanProjectId(null);
 
         setFolderMessage(
           "Automatic project scanning completed."
         );
-
       }
-
     };
 
     runAutomaticScans();
@@ -697,15 +738,18 @@ function Projects() {
     return () => {
       cancelled = true;
     };
-
-  }, []);
+  }, [
+    projectsLoaded,
+    projectsLoading,
+    token,
+  ]);
 
   // ==========================================
-  // DELETE PROJECT
+  // 9. DELETE PROJECT
+  // DELETE FROM MONGODB FIRST
   // ==========================================
 
   const handleDeleteProject = async (project) => {
-
     if (
       scanning ||
       autoScanning ||
@@ -721,11 +765,22 @@ function Projects() {
     if (!confirmed) return;
 
     try {
-
       setDeletingProjectId(project.id);
 
       // --------------------------------------
-      // REMOVE PROJECT FROM STATE
+      // DELETE ACCOUNT-OWNED MONGODB PROJECT
+      // --------------------------------------
+
+      await projectApiRequest(
+        `${PROJECTS_ENDPOINT}/${encodeURIComponent(project.id)}`,
+        token,
+        {
+          method: "DELETE",
+        }
+      );
+
+      // --------------------------------------
+      // REMOVE FROM FRONTEND STATE
       // --------------------------------------
 
       setProjects((previous) =>
@@ -740,39 +795,31 @@ function Projects() {
       // --------------------------------------
 
       try {
-
         await removeProjectDirectoryHandle(
           project.id
         );
-
       } catch (error) {
-
         console.warn(
           "Unable to remove saved folder handle:",
           error
         );
-
       }
 
       // --------------------------------------
-      // CLEAR CACHED PROJECT FILES
+      // CLEAR PROJECT FILE CACHE
       // --------------------------------------
 
       try {
-
         clearProjectFileCache(project.id);
 
         delete selectedProjectFilesByIdRef.current[
           String(project.id)
         ];
-
       } catch (error) {
-
         console.warn(
           "Unable to clear project file cache:",
           error
         );
-
       }
 
       // --------------------------------------
@@ -780,16 +827,12 @@ function Projects() {
       // --------------------------------------
 
       try {
-
-        clearAllProjectHistory(project.id);
-
+       await clearAllProjectHistory(project.id);
       } catch (error) {
-
         console.warn(
           "Unable to clear project history:",
           error
         );
-
       }
 
       // --------------------------------------
@@ -813,33 +856,26 @@ function Projects() {
       setFolderMessage(
         `"${project.name}" deleted successfully.`
       );
-
     } catch (error) {
-
       console.error(
         "Project deletion failed:",
         error
       );
 
       setScanError(
-        "Unable to delete the project. Please try again."
+        error.message ||
+          "Unable to delete the project. Please try again."
       );
-
     } finally {
-
       setDeletingProjectId(null);
-
     }
-
   };
 
   // ==========================================
-  // OPEN FOLDER PICKER
-  // Manual Project Scanning
+  // 10. OPEN FOLDER PICKER
   // ==========================================
 
   const openFolderPicker = async (projectId) => {
-
     if (
       scanning ||
       autoScanning ||
@@ -853,9 +889,7 @@ function Projects() {
     setActiveScanProjectId(projectId);
 
     setScanError("");
-
     setFolderMessage("");
-
     setScanReport(null);
 
     // --------------------------------------
@@ -863,31 +897,25 @@ function Projects() {
     // --------------------------------------
 
     if (window.showDirectoryPicker) {
-
       try {
-
         const directoryHandle =
           await selectProjectDirectory();
 
         if (!directoryHandle) {
-
           activeProjectIdRef.current = null;
-
           setActiveScanProjectId(null);
-
           return;
-
         }
 
         const folderName = directoryHandle.name;
 
         const targetId =
           projectId === "new"
-            ? Date.now()
+            ? `temporary-${Date.now()}`
             : projectId;
 
         // ----------------------------------
-        // SAVE DIRECTORY HANDLE
+        // SAVE TEMPORARY OR EXISTING HANDLE
         // ----------------------------------
 
         await saveProjectDirectoryHandle(
@@ -918,17 +946,11 @@ function Projects() {
         );
 
         return;
-
       } catch (error) {
-
         if (error.name === "AbortError") {
-
           activeProjectIdRef.current = null;
-
           setActiveScanProjectId(null);
-
           return;
-
         }
 
         console.error(
@@ -937,7 +959,6 @@ function Projects() {
         );
 
         activeProjectIdRef.current = null;
-
         setActiveScanProjectId(null);
 
         setScanError(
@@ -946,9 +967,7 @@ function Projects() {
         );
 
         return;
-
       }
-
     }
 
     // --------------------------------------
@@ -956,21 +975,16 @@ function Projects() {
     // --------------------------------------
 
     if (folderInputRef.current) {
-
       folderInputRef.current.value = "";
-
       folderInputRef.current.click();
-
     }
-
   };
 
   // ==========================================
-  // HANDLE FALLBACK FOLDER SELECTION
+  // 11. HANDLE FALLBACK FOLDER SELECTION
   // ==========================================
 
   const handleFolderSelection = async (event) => {
-
     const files = Array.from(
       event.target.files || []
     );
@@ -978,13 +992,9 @@ function Projects() {
     const targetId = activeProjectIdRef.current;
 
     if (!files.length) {
-
       activeProjectIdRef.current = null;
-
       setActiveScanProjectId(null);
-
       return;
-
     }
 
     if (
@@ -1000,11 +1010,10 @@ function Projects() {
 
     const actualTargetId =
       targetId === "new"
-        ? Date.now()
+        ? `temporary-${Date.now()}`
         : targetId;
 
     try {
-
       await processProjectFiles(
         files,
         folderName,
@@ -1012,9 +1021,7 @@ function Projects() {
         false,
         true
       );
-
     } catch (error) {
-
       console.error(
         "Project scanning failed:",
         error
@@ -1024,17 +1031,13 @@ function Projects() {
         error.message ||
           "Unable to scan project folder."
       );
-
     } finally {
-
       event.target.value = "";
-
     }
-
   };
 
   // ==========================================
-  // VIEW PROJECT DETAILS
+  // 12. VIEW PROJECT DETAILS
   // ==========================================
 
   const handleViewDetails = (project) => {
@@ -1042,7 +1045,7 @@ function Projects() {
   };
 
   // ==========================================
-  // PROJECT SUMMARY
+  // 13. PROJECT SUMMARY
   // ==========================================
 
   const totalProjects = projects.length;
@@ -1064,16 +1067,13 @@ function Projects() {
   );
 
   // ==========================================
-  // PAGE UI
+  // 14. PAGE UI
   // ==========================================
 
   return (
-
     <div className="projects-page">
 
-      {/* ======================================
-          HIDDEN FALLBACK FOLDER INPUT
-      ====================================== */}
+      {/* HIDDEN FALLBACK FOLDER INPUT */}
 
       <input
         ref={folderInputRef}
@@ -1085,20 +1085,15 @@ function Projects() {
         onChange={handleFolderSelection}
       />
 
-      {/* ======================================
-          PAGE HEADER
-      ====================================== */}
+      {/* PAGE HEADER */}
 
       <div className="projects-header">
-
         <div>
-
           <h1>My Projects</h1>
 
           <p>
             Scan, review and manage your development projects.
           </p>
-
         </div>
 
         <button
@@ -1108,74 +1103,52 @@ function Projects() {
           disabled={
             scanning ||
             autoScanning ||
-            deletingProjectId !== null
+            deletingProjectId !== null ||
+            projectsLoading
           }
         >
-
           {scanning && activeScanProjectId === "new"
             ? "Scanning..."
             : "＋ Scan New Project"}
-
         </button>
-
       </div>
 
-      {/* ======================================
-          SUMMARY CARDS
-      ====================================== */}
+      {/* SUMMARY CARDS */}
 
       <div className="projects-summary">
-
         <div className="project-summary-card">
-
           <span>Total Projects</span>
-
           <h2>
             {String(totalProjects).padStart(2, "0")}
           </h2>
-
         </div>
 
         <div className="project-summary-card">
-
           <span>Projects Scanned</span>
-
           <h2>
             {String(scannedProjects).padStart(2, "0")}
           </h2>
-
         </div>
 
         <div className="project-summary-card">
-
           <span>Total Issues</span>
-
           <h2>
             {String(totalIssues).padStart(2, "0")}
           </h2>
-
         </div>
 
         <div className="project-summary-card">
-
           <span>Critical Issues</span>
-
           <h2>
             {String(totalCritical).padStart(2, "0")}
           </h2>
-
         </div>
-
       </div>
 
-      {/* ======================================
-          SCANNER ERROR MESSAGE
-      ====================================== */}
+      {/* SCANNER ERROR MESSAGE */}
 
       {scanError && (
-
         <div className="scanner-error">
-
           <span>{scanError}</span>
 
           <button
@@ -1184,82 +1157,71 @@ function Projects() {
           >
             ×
           </button>
-
         </div>
-
       )}
 
-      {/* ======================================
-          FOLDER MESSAGE
-      ====================================== */}
+      {/* FOLDER MESSAGE */}
 
       {folderMessage && (
-
         <div className="scanner-loading">
           {folderMessage}
         </div>
-
       )}
 
-      {/* ======================================
-          MANUAL SCAN LOADING
-      ====================================== */}
+      {/* PROJECT LOADING */}
+
+      {projectsLoading && (
+        <div className="scanner-loading">
+          Loading your projects...
+        </div>
+      )}
+
+      {/* MANUAL SCAN LOADING */}
 
       {scanning && !autoScanning && (
-
         <div className="scanner-loading">
           Scanning project files... Please wait.
         </div>
-
       )}
 
-      {/* ======================================
-          AUTOMATIC SCAN LOADING
-      ====================================== */}
+      {/* AUTOMATIC SCAN LOADING */}
 
       {autoScanning && (
-
         <div className="scanner-loading">
           Automatic project scanning is in progress... Please wait.
         </div>
-
       )}
 
-      {/* ======================================
-          PROJECTS LIST
-      ====================================== */}
+      {/* PROJECTS LIST */}
 
       <section className="projects-section">
 
         <div className="projects-section-heading">
-
           <h2>All Projects</h2>
 
           <span>
             {projects.length} Projects
           </span>
-
         </div>
 
-        {projects.length === 0 ? (
-
+        {projectsLoading ? (
           <div className="projects-empty-state">
-
+            <h3>Loading projects...</h3>
+            <p>Please wait while your projects are retrieved.</p>
+          </div>
+        ) : projects.length === 0 ? (
+          <div className="projects-empty-state">
             <h3>No projects yet</h3>
 
             <p>
               Select Scan New Project to choose a folder and add
               your first project.
             </p>
-
           </div>
-
         ) : (
-
           <div className="projects-grid">
 
             {projects.map((project) => (
-
               <article
                 className="project-card"
                 key={project.id}
@@ -1268,13 +1230,10 @@ function Projects() {
                 {/* PROJECT HEADER */}
 
                 <div className="project-card-header">
-
                   <div className="project-icon">
-
                     {(project.name || "P")
                       .charAt(0)
                       .toUpperCase()}
-
                   </div>
 
                   <span
@@ -1284,81 +1243,60 @@ function Projects() {
                         : ""
                     }`}
                   >
-
                     {project.status || "Not Scanned"}
-
                   </span>
-
                 </div>
 
                 {/* PROJECT NAME */}
 
                 <h3>{project.name}</h3>
 
-                {/* PROJECT DESCRIPTION */}
+                {/* DESCRIPTION */}
 
                 <p className="project-description">
-
                   {project.description ||
                     "No description available"}
-
                 </p>
 
                 {/* TECHNOLOGY STACK */}
 
                 <div className="project-tech-stack">
-
                   {project.stack?.length ? (
-
                     project.stack.map((tech, index) => (
-
                       <span key={index}>
                         {tech}
                       </span>
-
                     ))
-
                   ) : (
-
                     <span>Stack not detected</span>
-
                   )}
-
                 </div>
 
                 {/* PROJECT STATISTICS */}
 
                 <div className="project-stats">
-
                   <div>
-
                     <span>Issues Found</span>
 
                     <strong>
                       {project.issues || 0}
                     </strong>
-
                   </div>
 
                   <div>
-
                     <span>Critical Issues</span>
 
                     <strong className="critical-count">
                       {project.critical || 0}
                     </strong>
-
                   </div>
-
                 </div>
 
                 {/* LAST SCAN */}
 
                 <div className="project-last-scan">
-
                   Last scanned:{" "}
                   {project.lastScan || "Not scanned"}
-
                 </div>
 
                 {/* PROJECT ACTIONS */}
@@ -1377,13 +1315,11 @@ function Projects() {
                       deletingProjectId !== null
                     }
                   >
-
                     {scanning &&
                     String(activeScanProjectId) ===
                       String(project.id)
                       ? "Scanning..."
                       : "Scan Project"}
-
                   </button>
 
                   <button
@@ -1412,47 +1348,34 @@ function Projects() {
                     }
                     style={{
                       background: "transparent",
-
                       color: "#F87171",
-
                       border:
                         "1px solid rgba(248, 113, 113, 0.4)",
-
                       borderRadius: "8px",
-
                       padding: "9px 14px",
-
                       cursor:
                         deletingProjectId !== null ||
                         autoScanning
                           ? "not-allowed"
                           : "pointer",
-
                       fontWeight: 600,
-
                       opacity:
                         deletingProjectId === project.id
                           ? 0.6
                           : 1,
                     }}
                   >
-
                     {deletingProjectId === project.id
                       ? "Deleting..."
                       : "Delete"}
-
                   </button>
 
                 </div>
-
               </article>
-
             ))}
 
           </div>
-
         )}
-
       </section>
 
       {/* ==========================================
@@ -1460,12 +1383,10 @@ function Projects() {
       ========================================== */}
 
       {selectedProject && (
-
         <div
           className="project-modal-overlay"
           onClick={() => setSelectedProject(null)}
         >
-
           <div
             className="project-details-modal"
             onClick={(event) =>
@@ -1476,27 +1397,20 @@ function Projects() {
             {/* MODAL HEADER */}
 
             <div className="project-modal-header">
-
               <div className="project-details-title">
-
                 <div className="project-icon">
-
                   {(selectedProject.name || "P")
                     .charAt(0)
                     .toUpperCase()}
-
                 </div>
 
                 <div>
-
                   <h2>{selectedProject.name}</h2>
 
                   <p>
                     Project information and latest scan details
                   </p>
-
                 </div>
-
               </div>
 
               <button
@@ -1506,167 +1420,126 @@ function Projects() {
               >
                 ×
               </button>
-
             </div>
 
             {/* DESCRIPTION */}
 
             <div className="project-detail-section">
-
               <label>Description</label>
 
               <p>
                 {selectedProject.description ||
                   "No description available."}
               </p>
-
             </div>
 
             {/* PROJECT STATISTICS */}
 
             <div className="project-detail-grid">
-
               <div className="project-detail-box">
-
                 <label>Project Status</label>
 
                 <strong>
                   {selectedProject.status || "Not Scanned"}
                 </strong>
-
               </div>
 
               <div className="project-detail-box">
-
                 <label>Last Scanned</label>
 
                 <strong>
                   {selectedProject.lastScan || "Not scanned"}
                 </strong>
-
               </div>
 
               <div className="project-detail-box">
-
                 <label>Total Issues</label>
 
                 <strong>
                   {selectedProject.issues || 0}
                 </strong>
-
               </div>
 
               <div className="project-detail-box">
-
                 <label>Critical Issues</label>
 
                 <strong className="critical-count">
                   {selectedProject.critical || 0}
                 </strong>
-
               </div>
-
             </div>
 
             {/* TECHNOLOGY STACK */}
 
             <div className="project-detail-section">
-
               <label>Technology Stack</label>
 
               <div className="project-tech-stack">
-
                 {selectedProject.stack?.length ? (
-
                   selectedProject.stack.map(
                     (tech, index) => (
-
                       <span key={index}>
                         {tech}
                       </span>
-
                     )
                   )
-
                 ) : (
-
                   <span>Not detected</span>
-
                 )}
-
               </div>
-
             </div>
 
             {/* PROJECT FOLDER */}
 
             <div className="project-detail-section">
-
               <label>Project Folder</label>
 
               <p className="project-folder-path">
-
                 {selectedProject.folderPath ||
                   "No folder selected yet"}
-
               </p>
 
               <small>
-
                 Folder access:{" "}
-
                 {selectedProject.folderAccess === "persistent"
                   ? "Persistent access enabled"
                   : selectedProject.folderAccess === "session-only"
                   ? "Current session only"
                   : "Not linked"}
-
               </small>
-
             </div>
 
             {/* FILE COUNTS */}
 
             <div className="project-detail-section">
-
               <label>Files Scanned</label>
 
               <p>
-
                 {selectedProject.scannedFiles ?? 0} supported
                 files out of{" "}
                 {selectedProject.totalFiles ?? 0} total files.
-
               </p>
-
             </div>
 
             {/* SAVED SCAN RESULTS */}
 
             <div className="project-detail-section">
-
               <label>Saved Scan Results</label>
 
               <p>
-
                 {selectedProject.scanResults?.length || 0} deployment
                 issue(s) recorded in the latest scan.
-
               </p>
 
               <p>
-
                 {selectedProject.testingFindings?.length || 0} testing
                 finding(s) recorded in the latest scan.
-
               </p>
-
             </div>
 
             {/* MODAL FOOTER */}
 
             <div className="project-details-footer">
-
               <button
                 type="button"
                 className="modal-save-btn"
@@ -1674,13 +1547,10 @@ function Projects() {
               >
                 Close Details
               </button>
-
             </div>
 
           </div>
-
         </div>
-
       )}
 
       {/* ==========================================
@@ -1688,12 +1558,10 @@ function Projects() {
       ========================================== */}
 
       {scanReport && (
-
         <div
           className="project-modal-overlay"
           onClick={() => setScanReport(null)}
         >
-
           <div
             className="project-details-modal scan-report-modal"
             onClick={(event) =>
@@ -1704,13 +1572,9 @@ function Projects() {
             {/* REPORT HEADER */}
 
             <div className="project-modal-header">
-
               <div>
-
                 <h2>Scan Report</h2>
-
                 <p>{scanReport.projectName}</p>
-
               </div>
 
               <button
@@ -1720,7 +1584,6 @@ function Projects() {
               >
                 ×
               </button>
-
             </div>
 
             {/* SCAN SUMMARY */}
@@ -1728,172 +1591,124 @@ function Projects() {
             <div className="project-detail-grid">
 
               <div className="project-detail-box">
-
                 <label>Total Files</label>
 
                 <strong>
                   {scanReport.summary.totalFiles}
                 </strong>
-
               </div>
 
               <div className="project-detail-box">
-
                 <label>Files Scanned</label>
 
                 <strong>
                   {scanReport.summary.scannedFiles}
                 </strong>
-
               </div>
 
               <div className="project-detail-box">
-
                 <label>Total Issues</label>
 
                 <strong>
                   {scanReport.summary.totalIssues}
                 </strong>
-
               </div>
 
               <div className="project-detail-box">
-
                 <label>Critical Issues</label>
 
                 <strong className="critical-count">
                   {scanReport.summary.criticalIssues}
                 </strong>
-
               </div>
 
               <div className="project-detail-box">
-
                 <label>High Severity</label>
 
                 <strong>
                   {scanReport.summary.highIssues}
                 </strong>
-
               </div>
 
               <div className="project-detail-box">
-
                 <label>Medium Severity</label>
 
                 <strong>
                   {scanReport.summary.mediumIssues}
                 </strong>
-
               </div>
 
-              {/* NEW: TESTING FINDINGS COUNT */}
-
               <div className="project-detail-box">
-
                 <label>Testing Findings</label>
 
                 <strong>
                   {scanReport.summary.testingFindings ?? 0}
                 </strong>
-
               </div>
 
             </div>
 
-            {/* ======================================
-                DEPLOYMENT ISSUES
-            ====================================== */}
+            {/* DEPLOYMENT ISSUES */}
 
             <div className="project-detail-section">
-
               <label>Detected Issues</label>
 
               {scanReport.issues.length === 0 ? (
-
                 <div className="scan-no-issues">
-
                   <h3>No Deployment Issues Detected!</h3>
 
                   <p>
                     No deployment-related issues were found by
                     the current DeployMate scanner.
                   </p>
-
                 </div>
-
               ) : (
-
                 <div className="scan-issues-list">
-
                   {scanReport.issues.map((issue, index) => (
-
                     <ScanFindingCard
                       issue={issue}
                       index={index}
                       key={`deployment-${issue.file || "issue"}-${index}`}
                     />
-
                   ))}
-
                 </div>
-
               )}
-
             </div>
 
-            {/* ======================================
-                TESTING CONFIGURATION FINDINGS
-                Separate from Deployment Issues
-            ====================================== */}
+            {/* TESTING CONFIGURATION FINDINGS */}
 
             <div className="project-detail-section testing-findings-section">
-
               <label>
                 Testing Configuration Findings
               </label>
 
               {scanReport.testingFindings?.length === 0 ? (
-
                 <div className="scan-no-issues">
-
                   <h3>No Testing Findings!</h3>
 
                   <p>
                     No testing-related configuration findings
                     were detected in this project.
                   </p>
-
                 </div>
-
               ) : (
-
                 <div className="scan-issues-list">
-
                   {scanReport.testingFindings.map(
                     (issue, index) => (
-
                       <ScanFindingCard
                         issue={issue}
                         index={index}
                         key={`testing-${issue.file || "finding"}-${index}`}
                       />
-
                     )
                   )}
-
                 </div>
-
               )}
-
             </div>
 
-            {/* ======================================
-                SCANNER INFORMATION
-            ====================================== */}
+            {/* SCANNER INFORMATION */}
 
             <div className="project-detail-section">
-
               <label>Scanner Information</label>
 
               <p>
@@ -1904,13 +1719,11 @@ function Projects() {
                 Deployment issues and testing configuration
                 findings are analyzed and reported separately.
               </small>
-
             </div>
 
             {/* REPORT FOOTER */}
 
             <div className="project-details-footer">
-
               <button
                 type="button"
                 className="modal-save-btn"
@@ -1918,19 +1731,14 @@ function Projects() {
               >
                 Close Report
               </button>
-
             </div>
 
           </div>
-
         </div>
-
       )}
 
     </div>
-
   );
-
 }
 
 export default Projects;

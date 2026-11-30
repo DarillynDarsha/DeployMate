@@ -1,5 +1,6 @@
 // ==========================================
 // DEPLOYMATE - CONFIGURATION CHECK
+// Account-Based Project Loading
 // Persistent Project Folder Access
 // Fresh File Cache Support
 // ==========================================
@@ -24,10 +25,11 @@ import { saveProjectActivity } from "../utils/projectHistory";
 import "./ConfigurationCheck.css";
 
 // ==========================================
-// STORAGE
+// API CONFIGURATION
 // ==========================================
 
-const PROJECT_STORAGE_KEY = "deploymate_projects";
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 // ==========================================
 // CONFIGURATION CHECK COMPONENT
@@ -36,25 +38,91 @@ const PROJECT_STORAGE_KEY = "deploymate_projects";
 function ConfigurationCheck() {
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
+
+  const [projectsLoading, setProjectsLoading] = useState(true);
   const [loading, setLoading] = useState(false);
+
   const [error, setError] = useState("");
   const [results, setResults] = useState(null);
 
   // ==========================================
-  // LOAD REGISTERED PROJECTS
+  // LOAD LOGGED-IN USER PROJECTS FROM BACKEND
   // ==========================================
 
   useEffect(() => {
-    try {
-      const savedProjects = JSON.parse(
-        localStorage.getItem(PROJECT_STORAGE_KEY) || "[]"
-      );
+    const fetchProjects = async () => {
+      setProjectsLoading(true);
+      setError("");
 
-      setProjects(Array.isArray(savedProjects) ? savedProjects : []);
-    } catch (err) {
-      console.error("Unable to load projects:", err);
-      setProjects([]);
-    }
+      try {
+        const token = localStorage.getItem("deploymate_token");
+
+        if (!token) {
+          throw new Error(
+            "Your session has expired. Please log in again."
+          );
+        }
+
+        const response = await fetch(`${API_BASE_URL}/api/projects`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const payload = await response.json();
+
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(
+            "Your session has expired. Please log in again."
+          );
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            payload.message || "Unable to load your projects."
+          );
+        }
+
+        const accountProjects = Array.isArray(payload.projects)
+          ? payload.projects
+          : [];
+
+        // Normalize MongoDB project IDs
+        const normalizedProjects = accountProjects.map((project) => ({
+          ...project,
+          id: String(project._id || project.id),
+          stack: Array.isArray(project.stack)
+            ? project.stack
+            : [],
+        }));
+
+        setProjects(normalizedProjects);
+
+        // Keep selection only if the project belongs to this account
+        setSelectedProjectId((previousId) => {
+          const stillExists = normalizedProjects.some(
+            (project) => String(project.id) === String(previousId)
+          );
+
+          return stillExists ? previousId : "";
+        });
+
+      } catch (err) {
+        console.error("Unable to load account projects:", err);
+
+        setProjects([]);
+        setSelectedProjectId("");
+
+        setError(
+          err.message || "Unable to connect to the DeployMate server."
+        );
+      } finally {
+        setProjectsLoading(false);
+      }
+    };
+
+    fetchProjects();
   }, []);
 
   // ==========================================
@@ -100,14 +168,14 @@ function ConfigurationCheck() {
       );
 
       console.log(
-  "PROJECT FILE PATHS:",
-  files.slice(0, 100).map(
-    (file) =>
-      file.webkitRelativePath ||
-      file.relativePath ||
-      file.name
-  )
-);
+        "PROJECT FILE PATHS:",
+        files.slice(0, 100).map(
+          (file) =>
+            file.webkitRelativePath ||
+            file.relativePath ||
+            file.name
+        )
+      );
 
       // ------------------------------------------
       // RUN CONFIGURATION SCANNER
@@ -150,7 +218,7 @@ function ConfigurationCheck() {
       // RECORD PROJECT ACTIVITY
       // ------------------------------------------
 
-      saveProjectActivity(project.id, {
+      await saveProjectActivity(project.id, {
         type: "CONFIGURATION",
         title: "Configuration Check Completed",
         status:
@@ -165,6 +233,7 @@ function ConfigurationCheck() {
           notChecked: result.summary?.notChecked || 0,
         },
       });
+
     } catch (err) {
       console.error("Configuration check failed:", err);
 
@@ -242,6 +311,7 @@ function ConfigurationCheck() {
       <section className="configuration-selector">
         <div className="configuration-section-heading">
           <h2>Select Project</h2>
+
           <p>
             Choose a registered project to inspect its configuration.
           </p>
@@ -255,9 +325,15 @@ function ConfigurationCheck() {
               setResults(null);
               setError("");
             }}
-            disabled={loading}
+            disabled={loading || projectsLoading}
           >
-            <option value="">Choose a project</option>
+            <option value="">
+              {projectsLoading
+                ? "Loading your projects..."
+                : projects.length === 0
+                ? "No registered projects"
+                : "Choose a project"}
+            </option>
 
             {projects.map((project) => (
               <option key={project.id} value={project.id}>
@@ -270,7 +346,11 @@ function ConfigurationCheck() {
             type="button"
             className="configuration-run-btn"
             onClick={handleRunCheck}
-            disabled={!selectedProjectId || loading}
+            disabled={
+              !selectedProjectId ||
+              loading ||
+              projectsLoading
+            }
           >
             <RefreshCw
               size={16}
@@ -285,6 +365,13 @@ function ConfigurationCheck() {
           <p className="configuration-folder-note">
             The saved project folder will be accessed automatically.
             You may need to approve browser folder permission.
+          </p>
+        )}
+
+        {!projectsLoading && projects.length === 0 && !error && (
+          <p className="configuration-folder-note">
+            You haven't registered any projects yet.
+            Add a project in My Projects to get started.
           </p>
         )}
       </section>
@@ -302,9 +389,16 @@ function ConfigurationCheck() {
 
       {loading && (
         <div className="configuration-loading">
-          <RefreshCw size={22} className="configuration-spinning" />
+          <RefreshCw
+            size={22}
+            className="configuration-spinning"
+          />
+
           <h3>Analyzing Project Configuration</h3>
-          <p>Please wait while DeployMate checks your project files.</p>
+
+          <p>
+            Please wait while DeployMate checks your project files.
+          </p>
         </div>
       )}
 
@@ -341,13 +435,17 @@ function ConfigurationCheck() {
 
             <div className="configuration-summary-card">
               <span>Total Checks</span>
+
               <strong>
-                {results.summary?.totalChecks ?? results.summary?.total ?? 0}
+                {results.summary?.totalChecks ??
+                  results.summary?.total ??
+                  0}
               </strong>
             </div>
 
             <div className="configuration-summary-card">
               <span>Passed</span>
+
               <strong className="configuration-passed-count">
                 {results.summary?.passed ?? 0}
               </strong>
@@ -355,6 +453,7 @@ function ConfigurationCheck() {
 
             <div className="configuration-summary-card">
               <span>Warnings</span>
+
               <strong className="configuration-warning-count">
                 {results.summary?.warnings ?? 0}
               </strong>
@@ -362,6 +461,7 @@ function ConfigurationCheck() {
 
             <div className="configuration-summary-card">
               <span>Not Checked</span>
+
               <strong className="configuration-notchecked-count">
                 {results.summary?.notChecked ?? 0}
               </strong>
@@ -390,7 +490,10 @@ function ConfigurationCheck() {
           <div className="configuration-checks-section">
             <div className="configuration-section-heading">
               <h2>Configuration Results</h2>
-              <p>Review each configuration validation result.</p>
+
+              <p>
+                Review each configuration validation result.
+              </p>
             </div>
 
             <div className="configuration-checks-list">
@@ -439,6 +542,7 @@ function ConfigurationCheck() {
                     {check.suggestion && (
                       <div className="configuration-suggestion">
                         <strong>Recommendation</strong>
+
                         <p>{check.suggestion}</p>
                       </div>
                     )}
@@ -460,20 +564,23 @@ function ConfigurationCheck() {
 
       {/* EMPTY STATE */}
 
-      {!results && !loading && !error && (
-        <div className="configuration-empty-state">
-          <div className="configuration-empty-icon">
-            <Settings size={28} />
+      {!results &&
+        !loading &&
+        !projectsLoading &&
+        !error && (
+          <div className="configuration-empty-state">
+            <div className="configuration-empty-icon">
+              <Settings size={28} />
+            </div>
+
+            <h3>Ready to Check Configuration</h3>
+
+            <p>
+              Select a registered project and run the configuration
+              check to identify potential setup problems.
+            </p>
           </div>
-
-          <h3>Ready to Check Configuration</h3>
-
-          <p>
-            Select a registered project and run the configuration
-            check to identify potential setup problems.
-          </p>
-        </div>
-      )}
+        )}
 
     </div>
   );

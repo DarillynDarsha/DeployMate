@@ -1,5 +1,6 @@
 // ==========================================
 // DEPLOYMATE - ERROR ANALYSIS PAGE
+// Account-Specific Projects + Complete ZIP Download
 // ==========================================
 
 import React, { useEffect, useRef, useState } from "react";
@@ -12,13 +13,14 @@ import {
   CheckCircle2,
   ShieldAlert,
   Info,
-  RefreshCw,
   Trash2,
   Wrench,
   Download,
   X,
   LoaderCircle,
 } from "lucide-react";
+
+import JSZip from "jszip";
 
 import {
   scanProjectFiles,
@@ -37,6 +39,16 @@ import {
 import "./ErrorAnalysis.css";
 
 // ==========================================
+// BACKEND API CONFIGURATION
+// ==========================================
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+const PROJECTS_ENDPOINT =
+  `${API_BASE_URL}/api/projects`;
+
+// ==========================================
 // MAIN ERROR ANALYSIS COMPONENT
 // ==========================================
 
@@ -47,177 +59,409 @@ const ErrorAnalysis = () => {
   // ==========================================
 
   const [projects, setProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState("");
+
+  const [selectedProjectId, setSelectedProjectId] =
+    useState("");
 
   const [selectedFiles, setSelectedFiles] = useState([]);
+
   const [report, setReport] = useState(null);
 
   const [loading, setLoading] = useState(false);
+
+  const [projectsLoading, setProjectsLoading] =
+    useState(true);
+
   const [error, setError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+
+  const [successMessage, setSuccessMessage] =
+    useState("");
 
   const [fixLoading, setFixLoading] = useState(false);
+
   const [fixPreview, setFixPreview] = useState(null);
 
   const folderInputRef = useRef(null);
+
   const analysisFilesRef = useRef([]);
 
   // ==========================================
-  // 2. LOAD REGISTERED PROJECTS
+  // 2. GET AUTHENTICATION TOKEN
   // ==========================================
 
-  useEffect(() => {
-    try {
-      const savedProjects = JSON.parse(
-        localStorage.getItem("deploymate_projects") || "[]"
-      );
-
-      setProjects(savedProjects);
-
-      if (savedProjects.length > 0) {
-        setSelectedProjectId(String(savedProjects[0].id));
-      }
-    } catch (err) {
-      console.error("Unable to load projects:", err);
-      setProjects([]);
-    }
-  }, []);
-
-  // ==========================================
-  // 3. GET SELECTED PROJECT
-  // ==========================================
-
-  const selectedProject = projects.find(
-    (project) => String(project.id) === String(selectedProjectId)
-  );
-
-  // ==========================================
-  // 4. PROJECT SELECTION
-  // ==========================================
-
-  const handleProjectChange = (event) => {
-    setSelectedProjectId(event.target.value);
-
-    setSelectedFiles([]);
-    analysisFilesRef.current = [];
-
-    setReport(null);
-    setFixPreview(null);
-
-    setError("");
-    setSuccessMessage("");
+  const getAuthToken = () => {
+    return localStorage.getItem("deploymate_token");
   };
 
   // ==========================================
-  // 5. MANUAL FOLDER SELECTION
+  // 3. LOAD LOGGED-IN USER PROJECTS
+  // FROM MONGODB BACKEND
+  // ==========================================
+
+  useEffect(() => {
+
+    let cancelled = false;
+
+    const loadProjects = async () => {
+
+      setProjectsLoading(true);
+
+      setError("");
+
+      try {
+
+        const token = getAuthToken();
+
+        if (!token) {
+          throw new Error(
+            "Your session has expired. Please login again."
+          );
+        }
+
+        const response = await fetch(
+          PROJECTS_ENDPOINT,
+          {
+            method: "GET",
+
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+
+        const payload = await response.json();
+
+        if (!response.ok) {
+
+          if (response.status === 401) {
+            throw new Error(
+              "Session expired. Please login again."
+            );
+          }
+
+          throw new Error(
+            payload.message ||
+            "Unable to load your registered projects."
+          );
+        }
+
+        // --------------------------------------
+        // GET ONLY LOGGED-IN USER PROJECTS
+        // --------------------------------------
+
+        const backendProjects = Array.isArray(
+          payload.projects
+        )
+          ? payload.projects
+          : [];
+
+        // --------------------------------------
+        // NORMALIZE MONGODB PROJECT IDs
+        // --------------------------------------
+
+        const normalizedProjects = backendProjects.map(
+          (project) => ({
+            ...project,
+
+            id: String(project._id || project.id),
+
+            stack: Array.isArray(project.stack)
+              ? project.stack
+              : [],
+
+            scanResults: Array.isArray(project.scanResults)
+              ? project.scanResults
+              : [],
+
+            testingFindings: Array.isArray(
+              project.testingFindings
+            )
+              ? project.testingFindings
+              : [],
+
+            issues: Number(project.issues) || 0,
+
+            critical: Number(project.critical) || 0,
+
+            folderAccess:
+              project.folderAccess || "not-linked",
+          })
+        );
+
+        if (!cancelled) {
+
+          setProjects(normalizedProjects);
+
+          setSelectedProjectId("");
+
+        }
+
+      } catch (err) {
+
+        console.error(
+          "Project loading failed:",
+          err
+        );
+
+        if (!cancelled) {
+
+          setProjects([]);
+
+          setSelectedProjectId("");
+
+          setError(
+            err.message ||
+            "Unable to load projects."
+          );
+
+        }
+
+      } finally {
+
+        if (!cancelled) {
+          setProjectsLoading(false);
+        }
+
+      }
+
+    };
+
+    loadProjects();
+
+    return () => {
+      cancelled = true;
+    };
+
+  }, []);
+
+  // ==========================================
+  // 4. GET SELECTED PROJECT
+  // ==========================================
+
+  const selectedProject = projects.find(
+    (project) =>
+      String(project.id) === String(selectedProjectId)
+  );
+
+  // ==========================================
+  // 5. PROJECT SELECTION
+  // ==========================================
+
+  const handleProjectChange = (event) => {
+
+    setSelectedProjectId(event.target.value);
+
+    setSelectedFiles([]);
+
+    analysisFilesRef.current = [];
+
+    setReport(null);
+
+    setFixPreview(null);
+
+    setError("");
+
+    setSuccessMessage("");
+
+  };
+
+  // ==========================================
+  // 6. MANUAL FOLDER SELECTION
   // ==========================================
 
   const handleFolderSelection = (event) => {
-    const files = Array.from(event.target.files || []);
+
+    const files = Array.from(
+      event.target.files || []
+    );
 
     if (files.length === 0) return;
 
     setSelectedFiles(files);
+
     analysisFilesRef.current = files;
 
     setReport(null);
+
     setFixPreview(null);
 
     setError("");
+
     setSuccessMessage("");
 
     if (selectedProjectId) {
+
       try {
-        cacheProjectFiles(selectedProjectId, files);
+
+        cacheProjectFiles(
+          selectedProjectId,
+          files
+        );
+
       } catch (err) {
-        console.warn("Unable to cache project files:", err);
+
+        console.warn(
+          "Unable to cache project files:",
+          err
+        );
+
       }
+
     }
+
   };
 
   // ==========================================
-  // 6. GET FOLDER NAME
+  // 7. GET FOLDER NAME
   // ==========================================
 
   const folderName = selectedFiles.length > 0
+
     ? selectedFiles[0].webkitRelativePath?.split("/")[0] ||
       selectedFiles[0].name
+
     : selectedProject?.name || "";
 
   // ==========================================
-  // 7. GET PROJECT FILES
+  // 8. GET PROJECT FILES
+  // REUSE REGISTERED PROJECT FOLDER ACCESS
   // ==========================================
 
   const getAnalysisFiles = async () => {
 
-    // Use manually selected files first
+    // --------------------------------------
+    // USE ALREADY SELECTED FILES
+    // --------------------------------------
+
     if (selectedFiles.length > 0) {
       return selectedFiles;
     }
 
+    // --------------------------------------
+    // VALIDATE PROJECT SELECTION
+    // --------------------------------------
+
     if (!selectedProjectId) {
-      throw new Error("Please select a registered project.");
-    }
 
-    // Reuse saved folder access
-    const files = await getProjectFiles(
-      selectedProjectId,
-      true
-    );
-
-    if (!files || files.length === 0) {
       throw new Error(
-        "No project files found. Please select the project folder again."
+        "Please select a registered project."
       );
+
     }
 
-    analysisFilesRef.current = files;
-    setSelectedFiles(files);
+    // --------------------------------------
+    // REUSE REGISTERED PROJECT FILE ACCESS
+    // --------------------------------------
 
-    return files;
+    try {
+
+      const files = await getProjectFiles(
+        selectedProjectId,
+        true
+      );
+
+      if (!files || files.length === 0) {
+
+        throw new Error(
+          "No project files found."
+        );
+
+      }
+
+      analysisFilesRef.current = files;
+
+      setSelectedFiles(files);
+
+      return files;
+
+    } catch (err) {
+
+      console.error(
+        "Saved project folder access failed:",
+        err
+      );
+
+      throw new Error(
+        "Saved folder access is unavailable. Please select the project folder again."
+      );
+
+    }
+
   };
 
   // ==========================================
-  // 8. RUN ERROR ANALYSIS
+  // 9. RUN ERROR ANALYSIS
   // ==========================================
 
   const handleAnalyze = async () => {
 
     if (!selectedProjectId) {
-      setError("Please select a project first.");
+
+      setError(
+        "Please select a project first."
+      );
+
       return;
+
     }
 
     setLoading(true);
+
     setError("");
+
     setSuccessMessage("");
+
     setReport(null);
+
     setFixPreview(null);
 
     try {
+
       const files = await getAnalysisFiles();
 
       analysisFilesRef.current = files;
 
-      // Run central project scanner
-      const scanResult = await scanProjectFiles(files);
+      // --------------------------------------
+      // RUN CENTRAL PROJECT SCANNER
+      // --------------------------------------
+
+      const scanResult = await scanProjectFiles(
+        files
+      );
 
       setReport(scanResult);
 
-      // Save analysis activity
-      saveProjectActivity(selectedProjectId, {
-        type: "ANALYSIS",
-        title: "Error Analysis Completed",
-        description: `Analyzed ${scanResult.summary.scannedFiles} files and detected ${scanResult.summary.totalIssues} issues.`,
-        status: "Completed",
-      });
+      // --------------------------------------
+      // SAVE ANALYSIS ACTIVITY
+      // --------------------------------------
+
+      await saveProjectActivity(
+  selectedProjectId,
+        {
+          type: "ANALYSIS",
+
+          title: "Error Analysis Completed",
+
+          description:
+            `Analyzed ${scanResult.summary.scannedFiles} files and detected ${scanResult.summary.totalIssues} issues.`,
+
+          status: "Completed",
+
+          projectName: selectedProject?.name || "Project",
+        }
+      );
 
       setSuccessMessage(
         "Project analysis completed successfully."
       );
 
     } catch (err) {
-      console.error("Error Analysis failed:", err);
+
+      console.error(
+        "Error Analysis failed:",
+        err
+      );
 
       setError(
         err.message ||
@@ -225,12 +469,15 @@ const ErrorAnalysis = () => {
       );
 
     } finally {
+
       setLoading(false);
+
     }
+
   };
 
   // ==========================================
-  // 9. DELETE CURRENT ANALYSIS RESULT
+  // 10. DELETE CURRENT ANALYSIS RESULT
   // ==========================================
 
   const handleDeleteAnalysis = () => {
@@ -243,38 +490,45 @@ const ErrorAnalysis = () => {
 
     if (!confirmed) return;
 
-    // Clear only current analysis result
     setReport(null);
+
     setFixPreview(null);
 
     setError("");
-    setSuccessMessage("Analysis result deleted successfully.");
 
-    // Keep selected project and folder files
+    setSuccessMessage(
+      "Analysis result deleted successfully."
+    );
+
   };
 
   // ==========================================
-  // 10. GENERATE AUTOMATIC FIX PREVIEW
+  // 11. GENERATE AUTOMATIC FIX PREVIEW
   // ==========================================
 
   const handleGenerateFix = async (issue) => {
 
     setFixLoading(true);
+
     setError("");
+
     setFixPreview(null);
 
     try {
-      const files = analysisFilesRef.current.length > 0
-        ? analysisFilesRef.current
-        : selectedFiles;
+
+      const files =
+        analysisFilesRef.current.length > 0
+          ? analysisFilesRef.current
+          : selectedFiles;
 
       if (!files || files.length === 0) {
+
         throw new Error(
           "Project files are unavailable. Please select the folder again."
         );
+
       }
 
-      // Generate fix preview
       const result = await generateFixPreview(
         issue,
         files
@@ -286,7 +540,11 @@ const ErrorAnalysis = () => {
       });
 
     } catch (err) {
-      console.error("Fix preview failed:", err);
+
+      console.error(
+        "Fix preview failed:",
+        err
+      );
 
       setError(
         err.message ||
@@ -294,37 +552,308 @@ const ErrorAnalysis = () => {
       );
 
     } finally {
+
       setFixLoading(false);
+
     }
+
   };
 
   // ==========================================
-  // 11. APPROVE AND DOWNLOAD FIXED FILE
+  // 12. NORMALIZE PROJECT FILE PATH
   // ==========================================
 
-  const handleDownloadFixedFile = () => {
+  const normalizeProjectPath = (path) => {
+
+    return String(path || "")
+
+      .replace(/\\/g, "/")
+
+      .replace(/^\/+/, "")
+
+      .split("/")
+
+      .filter(
+        (segment) =>
+          segment &&
+          segment !== "." &&
+          segment !== ".."
+      )
+
+      .join("/");
+
+  };
+
+  // ==========================================
+  // 13. GET ORIGINAL PROJECT RELATIVE PATH
+  // ==========================================
+
+  const getOriginalRelativePath = (file) => {
+
+    if (file.relativePath) {
+
+      return normalizeProjectPath(
+        file.relativePath
+      );
+
+    }
+
+    if (file.webkitRelativePath) {
+
+      const pathSegments =
+        file.webkitRelativePath
+
+          .replace(/\\/g, "/")
+
+          .split("/")
+
+          .filter(Boolean);
+
+      pathSegments.shift();
+
+      return normalizeProjectPath(
+        pathSegments.join("/")
+      );
+
+    }
+
+    return normalizeProjectPath(file.name);
+
+  };
+
+  // ==========================================
+  // 14. APPROVE AND DOWNLOAD COMPLETE PROJECT ZIP
+  // ==========================================
+
+  const handleDownloadFixedFile = async () => {
 
     if (
       !fixPreview ||
       !fixPreview.success ||
-      !fixPreview.updatedContent
+      typeof fixPreview.updatedContent !== "string"
     ) {
       return;
     }
 
     try {
-      const blob = new Blob(
-        [fixPreview.updatedContent],
-        { type: "text/plain;charset=utf-8" }
+
+      setFixLoading(true);
+
+      setError("");
+
+      setSuccessMessage("");
+
+      // ------------------------------------------
+      // GET ORIGINAL PROJECT FILES
+      // ------------------------------------------
+
+      const files =
+        analysisFilesRef.current.length > 0
+          ? analysisFilesRef.current
+          : selectedFiles;
+
+      if (!files || files.length === 0) {
+
+        throw new Error(
+          "Project files are unavailable. Please select the project folder again."
+        );
+
+      }
+
+      // ------------------------------------------
+      // CREATE ZIP INSTANCE
+      // ------------------------------------------
+
+      const zip = new JSZip();
+
+      // ------------------------------------------
+      // GET PROJECT ROOT FOLDER NAME
+      // ------------------------------------------
+
+      const rawFolderName =
+        folderName ||
+        selectedProject?.name ||
+        "project";
+
+      const rootFolderName = String(rawFolderName)
+
+        .replace(/[<>:"/\\|?*]/g, "-")
+
+        .trim() || "project";
+
+      const projectFolder = zip.folder(
+        rootFolderName
       );
 
-      const downloadUrl = URL.createObjectURL(blob);
+      if (!projectFolder) {
+
+        throw new Error(
+          "Unable to create the project folder inside ZIP."
+        );
+
+      }
+
+      // ------------------------------------------
+      // IDENTIFY APPROVED FILE
+      // ------------------------------------------
+
+      const issueFilePath = normalizeProjectPath(
+        fixPreview.issue?.file || ""
+      );
+
+      const previewFileName = normalizeProjectPath(
+        fixPreview.fileName || ""
+      );
+
+      const targetMatches = files.filter(
+        (file) => {
+
+          const originalPath =
+            getOriginalRelativePath(file);
+
+          if (!originalPath) return false;
+
+          if (
+            issueFilePath &&
+            originalPath === issueFilePath
+          ) {
+            return true;
+          }
+
+          if (
+            issueFilePath &&
+            originalPath.endsWith(
+              `/${issueFilePath}`
+            )
+          ) {
+            return true;
+          }
+
+          if (
+            issueFilePath &&
+            issueFilePath.endsWith(
+              `/${originalPath}`
+            )
+          ) {
+            return true;
+          }
+
+          if (
+            !issueFilePath &&
+            originalPath.split("/").pop() ===
+              previewFileName.split("/").pop()
+          ) {
+            return true;
+          }
+
+          return false;
+
+        }
+      );
+
+      // ------------------------------------------
+      // VERIFY TARGET FILE
+      // ------------------------------------------
+
+      if (targetMatches.length === 0) {
+
+        throw new Error(
+          `Unable to locate the original file: ${
+            issueFilePath || previewFileName
+          }. Please select the project folder again.`
+        );
+
+      }
+
+      if (targetMatches.length > 1) {
+
+        throw new Error(
+          "Multiple matching files were found. Download cancelled to prevent updating the wrong file."
+        );
+
+      }
+
+      const targetFile = targetMatches[0];
+
+      // ------------------------------------------
+      // ADD COMPLETE PROJECT FILES TO ZIP
+      // ------------------------------------------
+
+      let updatedFileCount = 0;
+
+      let addedFileCount = 0;
+
+      for (const file of files) {
+
+        const relativePath =
+          getOriginalRelativePath(file);
+
+        if (!relativePath) continue;
+
+        if (file === targetFile) {
+
+          projectFolder.file(
+            relativePath,
+            fixPreview.updatedContent
+          );
+
+          updatedFileCount++;
+
+        } else {
+
+          projectFolder.file(
+            relativePath,
+            file
+          );
+
+          addedFileCount++;
+
+        }
+
+      }
+
+      // ------------------------------------------
+      // VERIFY ZIP CONTENT
+      // ------------------------------------------
+
+      if (updatedFileCount !== 1) {
+
+        throw new Error(
+          "The approved file could not be updated in the ZIP."
+        );
+
+      }
+
+      // ------------------------------------------
+      // GENERATE COMPLETE PROJECT ZIP
+      // ------------------------------------------
+
+      const zipBlob = await zip.generateAsync({
+
+        type: "blob",
+
+        compression: "DEFLATE",
+
+        compressionOptions: {
+          level: 6,
+        },
+
+      });
+
+      // ------------------------------------------
+      // DOWNLOAD ZIP FILE
+      // ------------------------------------------
+
+      const downloadUrl = URL.createObjectURL(
+        zipBlob
+      );
 
       const link = document.createElement("a");
 
       link.href = downloadUrl;
 
-      link.download = `fixed-${fixPreview.fileName}`;
+      link.download =
+        `${rootFolderName}-fixed.zip`;
 
       document.body.appendChild(link);
 
@@ -332,31 +861,62 @@ const ErrorAnalysis = () => {
 
       document.body.removeChild(link);
 
-      URL.revokeObjectURL(downloadUrl);
+      setTimeout(() => {
+        URL.revokeObjectURL(downloadUrl);
+      }, 1500);
 
-      // Save fix activity
-      saveProjectActivity(selectedProjectId, {
-        type: "FIX",
-        title: "Automatic Fix Downloaded",
-        description: `Downloaded fixed file: ${fixPreview.fileName}`,
-        status: "Completed",
-      });
+      // ------------------------------------------
+      // SAVE FIX ACTIVITY
+      // ------------------------------------------
+
+     await saveProjectActivity(
+  selectedProjectId,
+        {
+          type: "FIX",
+
+          title: "Complete Project ZIP Downloaded",
+
+          description:
+            `Downloaded ${rootFolderName} with one approved file updated. ${addedFileCount} original files preserved.`,
+
+          status: "Completed",
+
+          projectName: selectedProject?.name || rootFolderName,
+        }
+      );
+
+      // ------------------------------------------
+      // CLOSE FIX PREVIEW
+      // ------------------------------------------
 
       setFixPreview(null);
 
       setSuccessMessage(
-        "Fixed file downloaded successfully. Original file remains unchanged."
+        `Complete project downloaded successfully as ${rootFolderName}-fixed.zip. Only ${fixPreview.fileName} was updated. Original project remains unchanged.`
       );
 
     } catch (err) {
-      console.error("Download failed:", err);
 
-      setError("Unable to download the fixed file.");
+      console.error(
+        "Complete project ZIP download failed:",
+        err
+      );
+
+      setError(
+        err.message ||
+        "Unable to download the complete project ZIP."
+      );
+
+    } finally {
+
+      setFixLoading(false);
+
     }
+
   };
 
   // ==========================================
-  // 12. CLOSE FIX PREVIEW
+  // 15. CLOSE FIX PREVIEW
   // ==========================================
 
   const handleCloseFixPreview = () => {
@@ -364,53 +924,58 @@ const ErrorAnalysis = () => {
   };
 
   // ==========================================
-  // 13. SEVERITY COUNTS
+  // 16. SEVERITY COUNTS
   // ==========================================
 
   const getSeverityCount = (severity) => {
+
     return report?.issues?.filter(
       (issue) =>
-        issue.severity?.toLowerCase() === severity.toLowerCase()
+        issue.severity?.toLowerCase() ===
+        severity.toLowerCase()
     ).length || 0;
+
   };
 
   // ==========================================
-  // 14. ISSUE LIST
+  // 17. ISSUE LIST
   // ==========================================
 
   const issues = report?.issues || [];
 
   // ==========================================
-  // 15. RENDER PAGE
+  // 18. RENDER PAGE
   // ==========================================
 
   return (
+
     <div className="error-analysis-page">
 
-      {/* ======================================
-          PAGE HEADER
-      ====================================== */}
+      {/* PAGE HEADER */}
 
       <div className="error-analysis-header">
 
         <div>
+
           <h1>Error Analysis</h1>
 
           <p>
             Identify project issues and generate safe automatic fixes.
           </p>
+
         </div>
 
         <div className="analysis-status-badge">
+
           <span></span>
+
           Analysis Engine Ready
+
         </div>
 
       </div>
 
-      {/* ======================================
-          PROJECT SELECTION & UPLOAD CARD
-      ====================================== */}
+      {/* PROJECT SELECTION CARD */}
 
       <div className="analysis-upload-card">
 
@@ -421,16 +986,18 @@ const ErrorAnalysis = () => {
           </div>
 
           <div>
+
             <h2>Select Project</h2>
 
             <p>
               Choose a registered project to analyze.
             </p>
+
           </div>
 
         </div>
 
-        {/* Project Dropdown */}
+        {/* PROJECT DROPDOWN */}
 
         <div className="analysis-project-selector">
 
@@ -442,27 +1009,45 @@ const ErrorAnalysis = () => {
             id="analysis-project"
             value={selectedProjectId}
             onChange={handleProjectChange}
-            disabled={loading}
+            disabled={
+              loading ||
+              fixLoading ||
+              projectsLoading
+            }
           >
 
             <option value="">
-              Choose a project...
+
+              {projectsLoading
+                ? "Loading your projects..."
+                : "Choose a project..."}
+
             </option>
 
             {projects.map((project) => (
+
               <option
                 key={project.id}
                 value={project.id}
               >
                 {project.name}
               </option>
+
             ))}
 
           </select>
 
+          {!projectsLoading && projects.length === 0 && (
+
+            <p>
+              No registered projects found. Scan a project from My Projects first.
+            </p>
+
+          )}
+
         </div>
 
-        {/* Hidden Folder Input */}
+        {/* HIDDEN FOLDER INPUT */}
 
         <input
           ref={folderInputRef}
@@ -474,7 +1059,7 @@ const ErrorAnalysis = () => {
           onChange={handleFolderSelection}
         />
 
-        {/* Upload Area */}
+        {/* UPLOAD AREA */}
 
         <div className="analysis-upload-area">
 
@@ -492,16 +1077,25 @@ const ErrorAnalysis = () => {
           <button
             type="button"
             className="analysis-folder-btn"
-            onClick={() => folderInputRef.current?.click()}
-            disabled={loading || !selectedProjectId}
+            onClick={() =>
+              folderInputRef.current?.click()
+            }
+            disabled={
+              loading ||
+              fixLoading ||
+              !selectedProjectId
+            }
           >
+
             <FolderOpen size={16} />
+
             Select Project Folder
+
           </button>
 
         </div>
 
-        {/* Selected Folder */}
+        {/* SELECTED FOLDER */}
 
         {selectedFiles.length > 0 && (
 
@@ -510,18 +1104,20 @@ const ErrorAnalysis = () => {
             <CheckCircle2 size={19} />
 
             <div>
+
               <strong>{folderName}</strong>
 
               <span>
                 {selectedFiles.length} files selected
               </span>
+
             </div>
 
           </div>
 
         )}
 
-        {/* Upload Footer */}
+        {/* UPLOAD FOOTER */}
 
         <div className="analysis-upload-footer">
 
@@ -533,22 +1129,35 @@ const ErrorAnalysis = () => {
             type="button"
             className="analysis-run-btn"
             onClick={handleAnalyze}
-            disabled={loading || !selectedProjectId}
+            disabled={
+              loading ||
+              fixLoading ||
+              !selectedProjectId ||
+              projectsLoading
+            }
           >
 
             {loading ? (
+
               <>
                 <LoaderCircle
                   size={16}
                   className="analysis-spin"
                 />
+
                 Analyzing...
+
               </>
+
             ) : (
+
               <>
                 <Search size={16} />
+
                 Analyze Project
+
               </>
+
             )}
 
           </button>
@@ -557,9 +1166,7 @@ const ErrorAnalysis = () => {
 
       </div>
 
-      {/* ======================================
-          ERROR MESSAGE
-      ====================================== */}
+      {/* ERROR MESSAGE */}
 
       {error && (
 
@@ -573,9 +1180,7 @@ const ErrorAnalysis = () => {
 
       )}
 
-      {/* ======================================
-          SUCCESS MESSAGE
-      ====================================== */}
+      {/* SUCCESS MESSAGE */}
 
       {successMessage && (
 
@@ -589,36 +1194,35 @@ const ErrorAnalysis = () => {
 
       )}
 
-      {/* ======================================
-          ANALYSIS RESULTS
-      ====================================== */}
+      {/* ANALYSIS RESULTS */}
 
       {report && (
 
         <div className="analysis-results">
 
-          {/* Results Heading */}
-
           <div className="analysis-results-heading">
 
             <div>
+
               <h2>Analysis Results</h2>
 
               <p>
                 Project: {selectedProject?.name || "Selected Project"}
               </p>
+
             </div>
 
             <div className="analysis-completed-badge">
+
               <CheckCircle2 size={15} />
+
               Analysis Completed
+
             </div>
 
           </div>
 
-          {/* ==================================
-              SUMMARY CARDS
-          ================================== */}
+          {/* SUMMARY CARDS */}
 
           <div className="analysis-summary-grid">
 
@@ -672,9 +1276,7 @@ const ErrorAnalysis = () => {
 
           </div>
 
-          {/* ==================================
-              SEVERITY BREAKDOWN
-          ================================== */}
+          {/* SEVERITY BREAKDOWN */}
 
           <div className="analysis-severity-panel">
 
@@ -706,20 +1308,20 @@ const ErrorAnalysis = () => {
 
           </div>
 
-          {/* ==================================
-              DETECTED ISSUES
-          ================================== */}
+          {/* DETECTED ISSUES */}
 
           <div className="analysis-detected-section">
 
             <div className="analysis-detected-heading">
 
               <div>
+
                 <h3>Detected Issues</h3>
 
                 <p>
                   Review the detected problems and suggested solutions.
                 </p>
+
               </div>
 
               <span>
@@ -727,8 +1329,6 @@ const ErrorAnalysis = () => {
               </span>
 
             </div>
-
-            {/* No Issues */}
 
             {issues.length === 0 ? (
 
@@ -755,8 +1355,6 @@ const ErrorAnalysis = () => {
                     key={`${issue.file}-${issue.type}-${index}`}
                   >
 
-                    {/* Issue Header */}
-
                     <div className="analysis-issue-top">
 
                       <h4>{issue.type}</h4>
@@ -768,8 +1366,6 @@ const ErrorAnalysis = () => {
                       </span>
 
                     </div>
-
-                    {/* Issue Metadata */}
 
                     <div className="analysis-issue-meta">
 
@@ -785,13 +1381,9 @@ const ErrorAnalysis = () => {
 
                     </div>
 
-                    {/* Issue Message */}
-
                     <p className="analysis-issue-message">
                       {issue.message}
                     </p>
-
-                    {/* Suggested Fix */}
 
                     {issue.suggestion && (
 
@@ -800,33 +1392,39 @@ const ErrorAnalysis = () => {
                         <Info size={16} />
 
                         <div>
+
                           <strong>Suggested Solution</strong>
 
                           <p>{issue.suggestion}</p>
+
                         </div>
 
                       </div>
 
                     )}
 
-                    {/* Generate Fix Button */}
-
                     <div className="analysis-fix-actions">
 
                       <button
                         type="button"
                         className="analysis-generate-fix-btn"
-                        onClick={() => handleGenerateFix(issue)}
+                        onClick={() =>
+                          handleGenerateFix(issue)
+                        }
                         disabled={fixLoading}
                       >
 
                         {fixLoading ? (
+
                           <LoaderCircle
                             size={15}
                             className="analysis-spin"
                           />
+
                         ) : (
+
                           <Wrench size={15} />
+
                         )}
 
                         Generate Fix Preview
@@ -845,9 +1443,7 @@ const ErrorAnalysis = () => {
 
           </div>
 
-          {/* ==================================
-              DELETE ANALYSIS BUTTON
-          ================================== */}
+          {/* DELETE ANALYSIS */}
 
           <div
             style={{
@@ -875,8 +1471,11 @@ const ErrorAnalysis = () => {
                 cursor: "pointer",
               }}
             >
+
               <Trash2 size={15} />
+
               Delete Analysis
+
             </button>
 
           </div>
@@ -885,9 +1484,7 @@ const ErrorAnalysis = () => {
 
       )}
 
-      {/* ======================================
-          FIX PREVIEW MODAL
-      ====================================== */}
+      {/* FIX PREVIEW MODAL */}
 
       {fixPreview && (
 
@@ -898,19 +1495,21 @@ const ErrorAnalysis = () => {
 
           <div
             className="analysis-fix-modal"
-            onClick={(event) => event.stopPropagation()}
+            onClick={(event) =>
+              event.stopPropagation()
+            }
           >
-
-            {/* Modal Header */}
 
             <div className="analysis-fix-modal-header">
 
               <div>
+
                 <h3>Automatic Fix Preview</h3>
 
                 <p>
                   Review the suggested code change before downloading.
                 </p>
+
               </div>
 
               <button
@@ -922,8 +1521,6 @@ const ErrorAnalysis = () => {
               </button>
 
             </div>
-
-            {/* Modal Body */}
 
             <div className="analysis-fix-modal-body">
 
@@ -942,6 +1539,7 @@ const ErrorAnalysis = () => {
               {fixPreview.success && (
 
                 <>
+
                   <div className="analysis-fix-code-section">
 
                     <h4>File: {fixPreview.fileName}</h4>
@@ -982,14 +1580,13 @@ const ErrorAnalysis = () => {
 
             </div>
 
-            {/* Modal Footer */}
-
             <div className="analysis-fix-modal-footer">
 
               <button
                 type="button"
                 className="analysis-fix-cancel-btn"
                 onClick={handleCloseFixPreview}
+                disabled={fixLoading}
               >
                 Close
               </button>
@@ -1000,9 +1597,31 @@ const ErrorAnalysis = () => {
                   type="button"
                   className="analysis-fix-download-btn"
                   onClick={handleDownloadFixedFile}
+                  disabled={fixLoading}
                 >
-                  <Download size={15} />
-                  Approve & Download
+
+                  {fixLoading ? (
+
+                    <>
+                      <LoaderCircle
+                        size={15}
+                        className="analysis-spin"
+                      />
+
+                      Creating Project ZIP...
+                    </>
+
+                  ) : (
+
+                    <>
+                      <Download size={15} />
+
+                      Approve & Download ZIP
+
+                    </>
+
+                  )}
+
                 </button>
 
               )}
@@ -1016,7 +1635,9 @@ const ErrorAnalysis = () => {
       )}
 
     </div>
+
   );
+
 };
 
 export default ErrorAnalysis;

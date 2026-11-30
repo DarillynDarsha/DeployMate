@@ -11,8 +11,10 @@ import {
   Rocket,
   History,
   Settings,
+  LogOut,
 } from "lucide-react";
 
+import { useAuth } from "../context/AuthContext";
 import "./Sidebar.css";
 
 // ==========================================
@@ -37,21 +39,15 @@ const sidebarSections = [
   },
   {
     title: "DEPLOYMENT",
-    items: [
-      { name: "Deployment", icon: Rocket },
-    ],
+    items: [{ name: "Deployment", icon: Rocket }],
   },
   {
     title: "ACTIVITY",
-    items: [
-      { name: "Activity History", icon: History },
-    ],
+    items: [{ name: "Activity History", icon: History }],
   },
   {
     title: "PREFERENCES",
-    items: [
-      { name: "Settings", icon: Settings },
-    ],
+    items: [{ name: "Settings", icon: Settings }],
   },
 ];
 
@@ -60,6 +56,15 @@ const sidebarSections = [
 // ==========================================
 
 function Sidebar({ activePage, setActivePage }) {
+  const { user, logout } = useAuth();
+
+  const userName = user?.name || "Developer";
+  const avatarLetter = userName.charAt(0).toUpperCase();
+
+  const handleLogout = () => {
+    logout();
+  };
+
   return (
     <aside className="sidebar">
 
@@ -89,7 +94,6 @@ function Sidebar({ activePage, setActivePage }) {
             {section.items.map((item) => {
               const Icon = item.icon;
 
-              // Map Sidebar Names to Page Names
               const pageName =
                 item.name === "Overview"
                   ? "Dashboard"
@@ -117,12 +121,26 @@ function Sidebar({ activePage, setActivePage }) {
 
       {/* User Profile */}
       <div className="sidebar-profile">
-        <div className="profile-avatar">D</div>
+
+        <div className="profile-avatar">
+          {avatarLetter}
+        </div>
 
         <div className="profile-info">
-          <h4>Developer</h4>
+          <h4 title={userName}>{userName}</h4>
           <p>Free Plan</p>
         </div>
+
+        <button
+          type="button"
+          className="profile-logout"
+          onClick={handleLogout}
+          title="Logout"
+          aria-label="Logout"
+        >
+          <LogOut size={17} />
+        </button>
+
       </div>
 
     </aside>

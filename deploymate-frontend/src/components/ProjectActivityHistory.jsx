@@ -1,8 +1,9 @@
 // ==========================================
 // DEPLOYMATE - PROJECT ACTIVITY HISTORY
+// MongoDB Integration
 // ==========================================
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 
 import {
   getProjectActivity,
@@ -34,9 +35,63 @@ const ProjectActivityHistory = ({ project, onClose }) => {
   // STATE MANAGEMENT
   // ==========================================
 
-  const [activities, setActivities] = useState(() =>
-    project ? getProjectActivity(project.id) : []
-  );
+  const [activities, setActivities] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // ==========================================
+  // LOAD PROJECT ACTIVITIES FROM MONGODB
+  // ==========================================
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadActivities = async () => {
+      if (!project?.id) {
+        setActivities([]);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setError("");
+
+        const history = await getProjectActivity(project.id);
+
+        if (isMounted) {
+          setActivities(history);
+        }
+
+      } catch (err) {
+        console.error(
+          "Unable to load project history:",
+          err
+        );
+
+        if (isMounted) {
+          setActivities([]);
+
+          setError(
+            err.message ||
+            "Unable to load project activity history."
+          );
+        }
+
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadActivities();
+
+    return () => {
+      isMounted = false;
+    };
+
+  }, [project?.id]);
 
   // ==========================================
   // FORMAT DATE AND TIME
@@ -69,9 +124,12 @@ const ProjectActivityHistory = ({ project, onClose }) => {
 
     const labels = {
       SCAN: "Project Scan",
+      ANALYSIS: "Error Analysis",
+      CONFIGURATION: "Configuration Check",
       BUILD: "Build Verification",
       DEPLOYMENT: "Deployment Readiness",
       POST_DEPLOYMENT: "Post-Deployment Verification",
+      FIX: "Code Fix",
     };
 
     return labels[type] || type || "Project Activity";
@@ -88,6 +146,15 @@ const ProjectActivityHistory = ({ project, onClose }) => {
 
       case "SCAN":
         return <Activity size={20} />;
+
+      case "ANALYSIS":
+        return <Activity size={20} />;
+
+      case "CONFIGURATION":
+        return <ShieldCheck size={20} />;
+
+      case "FIX":
+        return <Hammer size={20} />;
 
       case "BUILD":
         return <Hammer size={20} />;
@@ -116,7 +183,8 @@ const ProjectActivityHistory = ({ project, onClose }) => {
     if (
       normalizedStatus.includes("passed") ||
       normalizedStatus.includes("ready") ||
-      normalizedStatus.includes("success")
+      normalizedStatus.includes("success") ||
+      normalizedStatus.includes("completed")
     ) {
       return <CheckCircle size={15} />;
     }
@@ -151,7 +219,8 @@ const ProjectActivityHistory = ({ project, onClose }) => {
     if (
       normalizedStatus.includes("passed") ||
       normalizedStatus.includes("ready") ||
-      normalizedStatus.includes("success")
+      normalizedStatus.includes("success") ||
+      normalizedStatus.includes("completed")
     ) {
       return "success";
     }
@@ -171,7 +240,7 @@ const ProjectActivityHistory = ({ project, onClose }) => {
   // CLEAR PROJECT HISTORY
   // ==========================================
 
-  const handleClearHistory = () => {
+  const handleClearHistory = async () => {
 
     if (!activities.length) {
       return;
@@ -185,12 +254,27 @@ const ProjectActivityHistory = ({ project, onClose }) => {
       return;
     }
 
-    const cleared = clearProjectHistory(project.id);
+    try {
 
-    if (cleared) {
-      setActivities([]);
-    } else {
+      setError("");
+
+      const cleared = await clearProjectHistory(project.id);
+
+      if (cleared) {
+        setActivities([]);
+      } else {
+        alert("Unable to clear activity history.");
+      }
+
+    } catch (err) {
+
+      console.error(
+        "Unable to clear project history:",
+        err
+      );
+
       alert("Unable to clear activity history.");
+
     }
 
   };
@@ -313,7 +397,9 @@ const ProjectActivityHistory = ({ project, onClose }) => {
 
           </div>
 
-          <strong>{activities.length}</strong>
+          <strong>
+            {loading ? "..." : activities.length}
+          </strong>
 
         </div>
 
@@ -321,15 +407,41 @@ const ProjectActivityHistory = ({ project, onClose }) => {
             ACTIVITY LIST
         ====================================== */}
 
-        {activities.length > 0 ? (
+        {loading ? (
+
+          <div className="activity-history-empty">
+
+            <Activity size={42} />
+
+            <h3>Loading Activity History</h3>
+
+            <p>
+              Fetching your project activities...
+            </p>
+
+          </div>
+
+        ) : error ? (
+
+          <div className="activity-history-empty">
+
+            <AlertTriangle size={42} />
+
+            <h3>Unable to Load Activities</h3>
+
+            <p>{error}</p>
+
+          </div>
+
+        ) : activities.length > 0 ? (
 
           <div className="activity-history-list">
 
-            {activities.map((activity) => (
+            {activities.map((activity, index) => (
 
               <div
                 className="activity-history-card"
-                key={activity.id}
+                key={activity.id || activity._id || index}
               >
 
                 {/* ACTIVITY HEADER */}
@@ -376,7 +488,9 @@ const ProjectActivityHistory = ({ project, onClose }) => {
 
                   <Clock size={14} />
 
-                  {formatDate(activity.timestamp)}
+                  {formatDate(
+                    activity.timestamp || activity.createdAt
+                  )}
 
                 </p>
 
@@ -436,7 +550,7 @@ const ProjectActivityHistory = ({ project, onClose }) => {
         <div className="activity-history-footer">
 
           <p>
-            Activity records are stored locally in your browser.
+            Activity records are securely stored in your account.
           </p>
 
           <div>
@@ -447,6 +561,7 @@ const ProjectActivityHistory = ({ project, onClose }) => {
                 type="button"
                 className="activity-clear-btn"
                 onClick={handleClearHistory}
+                disabled={loading}
               >
 
                 <Trash2 size={15} />

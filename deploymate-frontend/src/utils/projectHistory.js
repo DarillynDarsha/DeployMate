@@ -1,242 +1,254 @@
 // ==========================================
 // DEPLOYMATE - PROJECT ACTIVITY HISTORY
+// MongoDB API Integration
 // ==========================================
 
-// ==========================================
-// 1. STORAGE CONFIGURATION
-// ==========================================
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-const HISTORY_STORAGE_KEY = "deploymate_project_history";
-
-const MAX_ACTIVITIES_PER_PROJECT = 100;
-
+const ACTIVITIES_ENDPOINT = `${API_BASE_URL}/api/activities`;
 
 // ==========================================
-// 2. GET PROJECT HISTORY
-// Supports both all-project and single-project history
+// AUTHENTICATION HEADERS
 // ==========================================
 
-export const getProjectHistory = (projectId = null) => {
+const getHeaders = () => {
+  const token = localStorage.getItem("deploymate_token");
 
-  try {
-
-    const history = localStorage.getItem(HISTORY_STORAGE_KEY);
-
-    if (!history) {
-      return projectId !== null ? [] : {};
-    }
-
-    const parsedHistory = JSON.parse(history);
-
-    const validHistory =
-      parsedHistory &&
-      typeof parsedHistory === "object" &&
-      !Array.isArray(parsedHistory)
-        ? parsedHistory
-        : {};
-
-    // Return history for one project
-    if (projectId !== null && projectId !== undefined) {
-
-      const projectActivities = validHistory[String(projectId)];
-
-      return Array.isArray(projectActivities)
-        ? projectActivities
-        : [];
-
-    }
-
-    // Return history for all projects
-    return validHistory;
-
-  } catch (error) {
-
-    console.error("Unable to load project history:", error);
-
-    return projectId !== null ? [] : {};
-
-  }
-
+  return {
+    "Content-Type": "application/json",
+    ...(token && {
+      Authorization: `Bearer ${token}`,
+    }),
+  };
 };
 
+// ==========================================
+// NORMALIZE ACTIVITY RESPONSE
+// ==========================================
+
+const normalizeActivity = (activity) => ({
+  ...activity,
+  id: activity._id || activity.id,
+  projectId: String(activity.project?._id || activity.project),
+  timestamp: activity.timestamp || activity.createdAt,
+});
 
 // ==========================================
-// 3. SAVE PROJECT ACTIVITY
+// GET ALL ACCOUNT ACTIVITIES
 // ==========================================
 
-export const saveProjectActivity = (projectId, activity) => {
-
+export const getAllProjectActivities = async () => {
   try {
+    const response = await fetch(ACTIVITIES_ENDPOINT, {
+      method: "GET",
+      headers: getHeaders(),
+    });
 
-    if (
-      projectId === undefined ||
-      projectId === null ||
-      !activity ||
-      typeof activity !== "object"
-    ) {
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.message || "Unable to fetch activity history."
+      );
+    }
+
+    return (data.activities || []).map(normalizeActivity);
+
+  } catch (error) {
+    console.error("Unable to fetch activities:", error);
+    throw error;
+  }
+};
+
+// ==========================================
+// GET ACTIVITIES GROUPED BY PROJECT
+// ==========================================
+
+export const getProjectHistory = async (projectId = null) => {
+  try {
+    const activities = await getAllProjectActivities();
+
+    if (projectId !== null && projectId !== undefined) {
+      return activities.filter(
+        (activity) =>
+          String(activity.projectId) === String(projectId)
+      );
+    }
+
+    return activities.reduce((history, activity) => {
+      const id = String(activity.projectId);
+
+      if (!history[id]) {
+        history[id] = [];
+      }
+
+      history[id].push(activity);
+
+      return history;
+    }, {});
+
+  } catch (error) {
+    console.error("Unable to load project history:", error);
+    throw error;
+  }
+};
+
+// ==========================================
+// GET ONE PROJECT'S ACTIVITIES
+// ==========================================
+
+export const getProjectActivity = async (projectId) => {
+  try {
+    if (!projectId) return [];
+
+    const response = await fetch(
+      `${ACTIVITIES_ENDPOINT}/project/${projectId}`,
+      {
+        method: "GET",
+        headers: getHeaders(),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.message || "Unable to fetch project activities."
+      );
+    }
+
+    return (data.activities || []).map(normalizeActivity);
+
+  } catch (error) {
+    console.error("Unable to fetch project activities:", error);
+    throw error;
+  }
+};
+
+// ==========================================
+// SAVE PROJECT ACTIVITY
+// ==========================================
+
+export const saveProjectActivity = async (projectId, activity) => {
+  try {
+    if (!projectId || !activity || typeof activity !== "object") {
       console.error("Invalid project activity data.");
       return null;
     }
 
-    const normalizedProjectId = String(projectId);
+    const payload = {
+      projectId: String(projectId),
+      type: String(activity.type || "SCAN").toUpperCase(),
+      title: activity.title || "Activity Completed",
+      status: activity.status || "Completed",
 
-    const history = getProjectHistory();
+      summary:
+        activity.summary ??
+        (activity.description
+          ? { description: activity.description }
+          : null),
 
-    if (!Array.isArray(history[normalizedProjectId])) {
-      history[normalizedProjectId] = [];
-    }
-
-    // Create new activity
-
-    const newActivity = {
-
-      ...activity,
-
-      id: `${Date.now()}-${Math.random()
-        .toString(36)
-        .slice(2, 8)}`,
-
-      projectId: normalizedProjectId,
-
-      timestamp: new Date().toISOString(),
-
+      report: activity.report ?? null,
     };
 
-    // Add latest activity first
+    const response = await fetch(ACTIVITIES_ENDPOINT, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
 
-    history[normalizedProjectId].unshift(newActivity);
+    const data = await response.json();
 
-    // Keep latest 100 activities
-
-    history[normalizedProjectId] =
-      history[normalizedProjectId].slice(
-        0,
-        MAX_ACTIVITIES_PER_PROJECT
+    if (!response.ok) {
+      throw new Error(
+        data.message || "Unable to save project activity."
       );
+    }
 
-    // Save to local storage
+    console.log("Activity saved to MongoDB:", data.activity);
 
-    localStorage.setItem(
-      HISTORY_STORAGE_KEY,
-      JSON.stringify(history)
-    );
-
-    return newActivity;
+    return normalizeActivity(data.activity);
 
   } catch (error) {
-
     console.error("Unable to save project activity:", error);
-
     return null;
-
   }
-
 };
 
-
 // ==========================================
-// 4. GET HISTORY FOR ONE PROJECT
-// ==========================================
-
-export const getProjectActivity = (projectId) => {
-
-  if (projectId === undefined || projectId === null) {
-    return [];
-  }
-
-  return getProjectHistory(projectId);
-
-};
-
-
-// ==========================================
-// 5. CLEAR ONE PROJECT HISTORY
+// CLEAR ONE PROJECT'S HISTORY
 // ==========================================
 
-export const clearProjectHistory = (projectId) => {
-
+export const clearProjectHistory = async (projectId) => {
   try {
+    if (!projectId) return false;
 
-    if (projectId === undefined || projectId === null) {
-      return false;
-    }
-
-    const history = getProjectHistory();
-
-    delete history[String(projectId)];
-
-    localStorage.setItem(
-      HISTORY_STORAGE_KEY,
-      JSON.stringify(history)
+    const response = await fetch(
+      `${ACTIVITIES_ENDPOINT}/project/${projectId}`,
+      {
+        method: "DELETE",
+        headers: getHeaders(),
+      }
     );
 
-    return true;
+    const data = await response.json();
 
-  } catch (error) {
-
-    console.error("Unable to clear project history:", error);
-
-    return false;
-
-  }
-
-};
-
-
-// ==========================================
-// 6. CLEAR PROJECT HISTORY
-// Supports one project or all projects
-// ==========================================
-
-export const clearAllProjectHistory = (projectId = null) => {
-
-  try {
-
-    // Clear one project's history
-    if (projectId !== null && projectId !== undefined) {
-
-      return clearProjectHistory(projectId);
-
+    if (!response.ok) {
+      throw new Error(
+        data.message || "Unable to clear project history."
+      );
     }
 
-    // Clear all projects' history
-    localStorage.removeItem(HISTORY_STORAGE_KEY);
+    return true;
+
+  } catch (error) {
+    console.error("Unable to clear project history:", error);
+    return false;
+  }
+};
+
+// ==========================================
+// CLEAR PROJECT OR ACCOUNT HISTORY
+// ==========================================
+
+export const clearAllProjectHistory = async (projectId = null) => {
+  try {
+    if (projectId !== null && projectId !== undefined) {
+      return await clearProjectHistory(projectId);
+    }
+
+    const response = await fetch(ACTIVITIES_ENDPOINT, {
+      method: "DELETE",
+      headers: getHeaders(),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.message || "Unable to clear activity history."
+      );
+    }
 
     return true;
 
   } catch (error) {
-
-    console.error("Unable to clear project history:", error);
-
+    console.error("Unable to clear activity history:", error);
     return false;
-
   }
-
 };
 
-
 // ==========================================
-// 7. GET TOTAL ACTIVITY COUNT
+// GET TOTAL ACTIVITY COUNT
 // ==========================================
 
-export const getTotalActivityCount = () => {
-
-  const history = getProjectHistory();
-
-  return Object.values(history).reduce(
-
-    (total, activities) => {
-
-      return total + (
-        Array.isArray(activities)
-          ? activities.length
-          : 0
-      );
-
-    },
-
-    0
-
-  );
-
+export const getTotalActivityCount = async () => {
+  try {
+    const activities = await getAllProjectActivities();
+    return activities.length;
+  } catch (error) {
+    console.error("Unable to count activities:", error);
+    return 0;
+  }
 };

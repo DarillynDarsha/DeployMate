@@ -1,9 +1,15 @@
 // ==========================================
 // DEPLOYMATE - ACTIVITY HISTORY
-// Project Activity Tracking
+// Account-Based Project Activity Tracking
 // ==========================================
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+  useCallback,
+} from "react";
+
 import {
   Activity,
   Search,
@@ -19,7 +25,7 @@ import {
 } from "lucide-react";
 
 import {
-  getProjectHistory,
+  getAllProjectActivities,
   clearAllProjectHistory,
 } from "../utils/projectHistory";
 
@@ -35,26 +41,31 @@ const ACTIVITY_TYPES = {
     icon: ScanSearch,
     className: "scan",
   },
+
   CONFIGURATION: {
     label: "Configuration Check",
     icon: Settings,
     className: "configuration",
   },
+
   BUILD: {
     label: "Build Verification",
     icon: Hammer,
     className: "build",
   },
+
   DEPLOYMENT: {
     label: "Deployment Check",
     icon: Rocket,
     className: "deployment",
   },
+
   POST_DEPLOYMENT: {
     label: "Post-Deployment",
     icon: ExternalLink,
     className: "post-deployment",
   },
+
   FIX: {
     label: "Code Fix",
     icon: Wrench,
@@ -68,86 +79,110 @@ const ACTIVITY_TYPES = {
 
 function ActivityHistory() {
   const [activities, setActivities] = useState([]);
+
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedFilter, setSelectedFilter] = useState("ALL");
+
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   // ==========================================
-  // LOAD ACTIVITY HISTORY
+  // LOAD ACCOUNT PROJECTS AND ACTIVITIES
   // ==========================================
 
-  const loadActivities = () => {
-    try {
-      const projectIds = JSON.parse(
-        localStorage.getItem("deploymate_projects") || "[]"
+  const loadActivities = useCallback(async () => {
+  try {
+    setError("");
+
+    const token = localStorage.getItem("deploymate_token");
+
+    if (!token) {
+      throw new Error(
+        "Your session has expired. Please login again."
       );
-
-      const allActivities = projectIds.flatMap((project) => {
-        const history = getProjectHistory(project.id) || [];
-
-        return history.map((activity) => ({
-          ...activity,
-          projectName:
-            activity.projectName || project.name || "Unknown Project",
-        }));
-      });
-
-      allActivities.sort(
-        (a, b) =>
-          new Date(b.timestamp || b.createdAt || 0) -
-          new Date(a.timestamp || a.createdAt || 0)
-      );
-
-      setActivities(allActivities);
-    } catch (error) {
-      console.error("Unable to load activity history:", error);
-      setActivities([]);
     }
-  };
+
+    // Fetch logged-in user's activities from MongoDB
+    const allActivities = await getAllProjectActivities();
+
+    // Normalize and sort activities
+    const normalizedActivities = allActivities.map(
+      (activity) => ({
+        ...activity,
+        type: String(activity.type || "SCAN").toUpperCase(),
+        projectId: String(activity.projectId || ""),
+        projectName: activity.projectName || "Unknown Project",
+      })
+    );
+
+    normalizedActivities.sort(
+      (a, b) =>
+        new Date(b.timestamp || b.createdAt || 0) -
+        new Date(a.timestamp || a.createdAt || 0)
+    );
+
+    setActivities(normalizedActivities);
+
+  } catch (err) {
+    console.error("Unable to load activity history:", err);
+
+    setActivities([]);
+    setError(err.message || "Unable to load activity history.");
+
+  } finally {
+    setLoading(false);
+    setRefreshing(false);
+  }
+}, []);
+
+  // ==========================================
+  // INITIAL LOAD
+  // ==========================================
 
   useEffect(() => {
     loadActivities();
-  }, []);
+  }, [loadActivities]);
 
   // ==========================================
   // REFRESH HISTORY
   // ==========================================
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setRefreshing(true);
-
-    loadActivities();
-
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 500);
+    await loadActivities();
   };
 
   // ==========================================
   // CLEAR HISTORY
   // ==========================================
 
-  const handleClearHistory = () => {
-    const confirmed = window.confirm(
-      "Are you sure you want to clear all project activity history? This action cannot be undone."
-    );
+  const handleClearHistory = async () => {
+  if (activities.length === 0) return;
 
-    if (!confirmed) return;
+  const confirmed = window.confirm(
+    "Are you sure you want to clear all project activity history? This action cannot be undone."
+  );
 
-    try {
-      const projects = JSON.parse(
-        localStorage.getItem("deploymate_projects") || "[]"
-      );
+  if (!confirmed) return;
 
-      projects.forEach((project) => {
-        clearAllProjectHistory(project.id);
-      });
+  try {
+    setError("");
 
-      setActivities([]);
-    } catch (error) {
-      console.error("Unable to clear activity history:", error);
+    const cleared = await clearAllProjectHistory();
+
+    if (!cleared) {
+      throw new Error("Unable to clear activity history.");
     }
-  };
+
+    setActivities([]);
+
+  } catch (err) {
+    console.error("Unable to clear activity history:", err);
+
+    setError(err.message || "Unable to clear activity history.");
+  }
+};
 
   // ==========================================
   // FILTER ACTIVITIES
@@ -286,16 +321,20 @@ function ActivityHistory() {
         </div>
 
         <div className="activity-header-actions">
+
           <button
             type="button"
             className="activity-refresh-btn"
             onClick={handleRefresh}
-            disabled={refreshing}
+            disabled={refreshing || loading}
           >
             <RefreshCw
               size={16}
-              className={refreshing ? "activity-spinning" : ""}
+              className={
+                refreshing ? "activity-spinning" : ""
+              }
             />
+
             Refresh
           </button>
 
@@ -303,13 +342,22 @@ function ActivityHistory() {
             type="button"
             className="activity-clear-btn"
             onClick={handleClearHistory}
-            disabled={activities.length === 0}
+            disabled={activities.length === 0 || loading}
           >
             <Trash2 size={16} />
             Clear History
           </button>
+
         </div>
       </div>
+
+      {/* ERROR MESSAGE */}
+
+      {error && (
+        <div className="activity-error-message">
+          {error}
+        </div>
+      )}
 
       {/* SUMMARY CARDS */}
 
@@ -387,16 +435,25 @@ function ActivityHistory() {
           className="activity-filter-select"
         >
           <option value="ALL">All Activities</option>
+
           <option value="SCAN">Project Scans</option>
+
           <option value="CONFIGURATION">
             Configuration Checks
           </option>
+
           <option value="FIX">Code Fixes</option>
+
           <option value="BUILD">Build Verification</option>
-          <option value="DEPLOYMENT">Deployment Checks</option>
+
+          <option value="DEPLOYMENT">
+            Deployment Checks
+          </option>
+
           <option value="POST_DEPLOYMENT">
             Post-Deployment
           </option>
+
         </select>
 
       </section>
@@ -410,15 +467,33 @@ function ActivityHistory() {
             <h2>Recent Activities</h2>
 
             <p>
-              {filteredActivities.length} activities found
+              {loading
+                ? "Loading activities..."
+                : `${filteredActivities.length} activities found`}
             </p>
           </div>
         </div>
 
-        {filteredActivities.length > 0 ? (
+        {loading ? (
+
+          <div className="activity-empty-state">
+            <div className="activity-empty-icon">
+              <RefreshCw size={30} className="activity-spinning" />
+            </div>
+
+            <h3>Loading Activity History</h3>
+
+            <p>
+              Fetching your project activities...
+            </p>
+          </div>
+
+        ) : filteredActivities.length > 0 ? (
+
           <div className="activity-list">
 
             {filteredActivities.map((activity, index) => {
+
               const type =
                 ACTIVITY_TYPES[activity.type] ||
                 ACTIVITY_TYPES.SCAN;
@@ -431,8 +506,9 @@ function ActivityHistory() {
               return (
                 <article
                   className="activity-item"
-                  key={activity.id || index}
+                  key={activity.id || `${activity.projectId}-${index}`}
                 >
+
                   <div
                     className={`activity-type-icon ${type.className}`}
                   >
@@ -442,6 +518,7 @@ function ActivityHistory() {
                   <div className="activity-item-content">
 
                     <div className="activity-item-heading">
+
                       <div>
                         <h3>
                           {activity.title || type.label}
@@ -461,11 +538,13 @@ function ActivityHistory() {
                       >
                         {activity.status || "Completed"}
                       </span>
+
                     </div>
 
                     {renderSummary(activity.summary)}
 
                     <div className="activity-item-footer">
+
                       <span>
                         <Activity size={14} />
                         {type.label}
@@ -475,16 +554,21 @@ function ActivityHistory() {
                         <Clock size={14} />
                         {formatDate(timestamp)}
                       </span>
+
                     </div>
 
                   </div>
+
                 </article>
               );
             })}
 
           </div>
+
         ) : (
+
           <div className="activity-empty-state">
+
             <div className="activity-empty-icon">
               <Activity size={30} />
             </div>
@@ -500,7 +584,9 @@ function ActivityHistory() {
                 ? "Project scans, configuration checks and deployment activities will appear here."
                 : "Try changing your search term or activity filter."}
             </p>
+
           </div>
+
         )}
 
       </section>

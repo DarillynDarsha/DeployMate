@@ -2,10 +2,18 @@
 // DEPLOYMATE - MAIN APPLICATION
 // ==========================================
 
-import DashboardLayout from "./layouts/DashboardLayout";
+import { BrowserRouter } from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext";
+import AuthRoutes from "./routes/AuthRoutes";
 
 function App() {
-  return <DashboardLayout />;
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AuthRoutes />
+      </AuthProvider>
+    </BrowserRouter>
+  );
 }
 
 export default App;

@@ -1,6 +1,7 @@
 // ==========================================
 // DEPLOYMATE - AI ASSISTANT
-// Dynamic Project Integration
+// General + Project-Aware Assistance
+// Account-Based Project Integration
 // ==========================================
 
 import React, { useEffect, useState } from "react";
@@ -24,10 +25,12 @@ import {
 import "./AIAssistant.css";
 
 // ==========================================
-// STORAGE
+// API CONFIGURATION
 // ==========================================
 
-const PROJECT_STORAGE_KEY = "deploymate_projects";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 // ==========================================
 // SUGGESTED PROMPTS
@@ -65,38 +68,151 @@ const SUGGESTIONS = [
 // ==========================================
 
 function AIAssistant() {
+  // ----------------------------------------
+  // PROJECT STATES
+  // ----------------------------------------
+
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
+
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState("");
+
+  // ----------------------------------------
+  // INPUT STATES
+  // ----------------------------------------
+
   const [problem, setProblem] = useState("");
 
+  // ----------------------------------------
+  // AI ANALYSIS STATES
+  // ----------------------------------------
+
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+
   const [analysisResult, setAnalysisResult] = useState("");
   const [analysisError, setAnalysisError] = useState("");
 
+  const [analysisMode, setAnalysisMode] = useState("");
+  const [analysisProjectName, setAnalysisProjectName] = useState("");
+
   // ==========================================
-  // LOAD REGISTERED PROJECTS
+  // LOAD LOGGED-IN USER PROJECTS
   // ==========================================
 
   useEffect(() => {
-    try {
-      const savedProjects = JSON.parse(
-        localStorage.getItem(PROJECT_STORAGE_KEY) || "[]"
-      );
+    const fetchProjects = async () => {
+      setProjectsLoading(true);
+      setProjectsError("");
 
-      const validProjects = Array.isArray(savedProjects)
-        ? savedProjects
-        : [];
+      try {
+        const token = localStorage.getItem("deploymate_token");
 
-      setProjects(validProjects);
+        if (!token) {
+          throw new Error(
+            "Your session has expired. Please log in again."
+          );
+        }
 
-      if (validProjects.length > 0) {
-        setSelectedProject(String(validProjects[0].id));
+        const response = await fetch(
+          `${API_BASE_URL}/api/projects`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        let payload = {};
+
+        try {
+          payload = await response.json();
+        } catch {
+          throw new Error(
+            "Invalid response received while loading projects."
+          );
+        }
+
+        if (
+          response.status === 401 ||
+          response.status === 403
+        ) {
+          throw new Error(
+            "Your session has expired. Please log in again."
+          );
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            payload.message || "Unable to load your projects."
+          );
+        }
+
+        const accountProjects = Array.isArray(payload.projects)
+          ? payload.projects
+          : [];
+
+        const normalizedProjects = accountProjects.map((project) => ({
+          ...project,
+
+          id: String(project._id || project.id),
+
+          stack: Array.isArray(project.stack)
+            ? project.stack
+            : [],
+        }));
+
+        setProjects(normalizedProjects);
+
+        setSelectedProject((previousId) => {
+          const stillExists = normalizedProjects.some(
+            (project) =>
+              String(project.id) === String(previousId)
+          );
+
+          return stillExists ? previousId : "";
+        });
+
+      } catch (error) {
+        console.error("Unable to load projects:", error);
+
+        setProjects([]);
+        setSelectedProject("");
+
+        setProjectsError(
+          error.message ||
+            "Unable to load your registered projects."
+        );
+
+      } finally {
+        setProjectsLoading(false);
       }
-    } catch (error) {
-      console.error("Unable to load projects:", error);
-      setProjects([]);
-    }
+    };
+
+    fetchProjects();
   }, []);
+
+  // ==========================================
+  // CLEAR PREVIOUS ANALYSIS
+  // ==========================================
+
+  const clearPreviousAnalysis = () => {
+    setAnalysisResult("");
+    setAnalysisError("");
+    setAnalysisMode("");
+    setAnalysisProjectName("");
+  };
+
+  // ==========================================
+  // HANDLE PROJECT SELECTION
+  // ==========================================
+
+  const handleProjectChange = (event) => {
+    setSelectedProject(event.target.value);
+
+    clearPreviousAnalysis();
+  };
 
   // ==========================================
   // HANDLE SUGGESTION
@@ -104,63 +220,128 @@ function AIAssistant() {
 
   const handleSuggestion = (prompt) => {
     setProblem(prompt);
-    setAnalysisError("");
-    setAnalysisResult("");
+
+    clearPreviousAnalysis();
   };
 
   // ==========================================
   // ANALYZE PROBLEM
+  // GENERAL + PROJECT-AWARE
   // ==========================================
 
   const handleAnalyze = async (event) => {
     event.preventDefault();
 
-    if (!selectedProject) {
-      setAnalysisError("Please select a project first.");
-      return;
-    }
+    // ----------------------------------------
+    // VALIDATE QUESTION
+    // ----------------------------------------
 
     if (!problem.trim()) {
-      setAnalysisError("Please describe your problem.");
+      setAnalysisError(
+        "Please describe your problem before submitting."
+      );
       return;
     }
 
-    const project = projects.find(
-      (item) => String(item.id) === String(selectedProject)
-    );
+    // ----------------------------------------
+    // GET SELECTED PROJECT
+    // ----------------------------------------
 
-    if (!project) {
-      setAnalysisError("Selected project could not be found.");
+    let project = null;
+
+    if (selectedProject) {
+      project = projects.find(
+        (item) =>
+          String(item.id) === String(selectedProject)
+      );
+
+      if (!project) {
+        setAnalysisError(
+          "Selected project could not be found. Please refresh the page."
+        );
+        return;
+      }
+    }
+
+    // ----------------------------------------
+    // AUTHENTICATION
+    // ----------------------------------------
+
+    const token = localStorage.getItem("deploymate_token");
+
+    if (!token) {
+      setAnalysisError(
+        "Your session has expired. Please log in again."
+      );
       return;
     }
+
+    // ----------------------------------------
+    // DETERMINE ASSISTANCE MODE
+    // ----------------------------------------
+
+    const currentMode = project
+      ? "project"
+      : "general";
+
+    const currentProjectName = project
+      ? project.name
+      : "";
 
     setIsAnalyzing(true);
+
     setAnalysisError("");
     setAnalysisResult("");
 
+    setAnalysisMode("");
+    setAnalysisProjectName("");
+
     try {
+      // ----------------------------------------
+      // CALL AI ASSISTANT API
+      // ----------------------------------------
+
       const response = await analyzeProblem(
-        project.name,
-        problem.trim()
+        problem.trim(),
+        token,
+        project ? project.id : null
       );
 
-      // Support common backend response formats.
+      // ----------------------------------------
+      // EXTRACT AI RESPONSE
+      // ----------------------------------------
+
       const result =
         typeof response === "string"
           ? response
           : response?.analysis ||
             response?.result ||
             response?.response ||
-            response?.message ||
             "";
 
-      if (!result) {
+      if (
+        typeof result !== "string" ||
+        !result.trim()
+      ) {
         throw new Error(
           "AI assistant returned an empty response."
         );
       }
 
+      // ----------------------------------------
+      // SAVE RESPONSE
+      // ----------------------------------------
+
       setAnalysisResult(result);
+
+      setAnalysisMode(
+        response?.mode || currentMode
+      );
+
+      setAnalysisProjectName(
+        response?.project?.name || currentProjectName
+      );
+
     } catch (error) {
       console.error("AI analysis failed:", error);
 
@@ -168,6 +349,7 @@ function AIAssistant() {
         error.message ||
           "Unable to analyze the problem. Please try again."
       );
+
     } finally {
       setIsAnalyzing(false);
     }
@@ -180,9 +362,12 @@ function AIAssistant() {
   return (
     <div className="ai-assistant-page">
 
-      {/* PAGE HEADER */}
+      {/* ==================================
+          PAGE HEADER
+      ================================== */}
 
       <div className="ai-assistant-header">
+
         <div>
           <span className="ai-eyebrow">
             INTELLIGENT TROUBLESHOOTING
@@ -199,55 +384,114 @@ function AIAssistant() {
         <div className="ai-header-icon">
           <Bot size={28} />
         </div>
+
       </div>
 
-      {/* PROJECT SELECTION */}
+      {/* ==================================
+          ASSISTANCE MODE INFORMATION
+      ================================== */}
 
       <section className="ai-project-section">
+
         <label htmlFor="ai-project-select">
-          Select Project
+          Choose Assistance Mode
         </label>
 
         <select
           id="ai-project-select"
           value={selectedProject}
-          onChange={(event) => {
-            setSelectedProject(event.target.value);
-            setAnalysisResult("");
-            setAnalysisError("");
-          }}
-          disabled={isAnalyzing}
+          onChange={handleProjectChange}
+          disabled={isAnalyzing || projectsLoading}
         >
-          <option value="">Choose a registered project</option>
+
+          <option value="">
+            General Assistance
+          </option>
 
           {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
+            <option
+              key={project.id}
+              value={project.id}
+            >
+              Project: {project.name}
             </option>
           ))}
+
         </select>
 
-        {projects.length === 0 && (
+        {/* GENERAL MODE DESCRIPTION */}
+
+        {!selectedProject && (
           <p className="ai-project-note">
-            No registered projects found. Add a project in My Projects first.
+            Ask any programming, coding, debugging or
+            deployment-related question without selecting
+            a project.
           </p>
         )}
+
+        {/* PROJECT MODE DESCRIPTION */}
+
+        {selectedProject && (
+          <p className="ai-project-note">
+            Project-aware assistance is active.
+            AI will use the selected project's saved
+            scan findings and available project information.
+          </p>
+        )}
+
+        {/* PROJECT LOADING INFORMATION */}
+
+        {projectsLoading && (
+          <p className="ai-project-note">
+            Loading your registered projects...
+          </p>
+        )}
+
+        {/* PROJECT FETCH ERROR */}
+
+        {!projectsLoading && projectsError && (
+          <p className="ai-project-note">
+            Registered projects could not be loaded.
+            General Assistance is still available.
+          </p>
+        )}
+
+        {/* NO PROJECTS INFORMATION */}
+
+        {!projectsLoading &&
+          !projectsError &&
+          projects.length === 0 && (
+            <p className="ai-project-note">
+              No registered projects found.
+              You can still use General Assistance.
+            </p>
+          )}
+
       </section>
 
-      {/* SUGGESTIONS */}
+      {/* ==================================
+          SUGGESTIONS
+      ================================== */}
 
       <section className="ai-suggestions-section">
+
         <div className="ai-section-heading">
+
           <h2>
             <Sparkles size={19} />
             How can I help?
           </h2>
 
-          <p>Choose a topic or describe your own problem.</p>
+          <p>
+            Choose a topic or describe your own problem.
+          </p>
+
         </div>
 
         <div className="ai-suggestions-grid">
+
           {SUGGESTIONS.map((suggestion) => {
+
             const Icon = suggestion.icon;
 
             return (
@@ -260,24 +504,33 @@ function AIAssistant() {
                 }
                 disabled={isAnalyzing}
               >
+
                 <div className="ai-suggestion-icon">
                   <Icon size={21} />
                 </div>
 
                 <div>
                   <h3>{suggestion.title}</h3>
+
                   <p>{suggestion.description}</p>
                 </div>
+
               </button>
             );
           })}
+
         </div>
+
       </section>
 
-      {/* PROBLEM INPUT */}
+      {/* ==================================
+          PROBLEM INPUT
+      ================================== */}
 
       <section className="ai-input-section">
+
         <form onSubmit={handleAnalyze}>
+
           <label htmlFor="ai-problem-input">
             Describe Your Problem
           </label>
@@ -289,14 +542,18 @@ function AIAssistant() {
               setProblem(event.target.value);
               setAnalysisError("");
             }}
-            placeholder="Describe the error, code issue, configuration problem or deployment issue..."
+            placeholder="Ask a programming question, explain an error, paste an error message or describe a deployment issue..."
             rows={6}
+            maxLength={10000}
             disabled={isAnalyzing}
           />
 
           <div className="ai-input-footer">
+
             <span>
-              Select a project and provide sufficient technical details.
+              {selectedProject
+                ? "Using selected project context."
+                : "General Assistance is active. No project selection required."}
             </span>
 
             <button
@@ -304,83 +561,112 @@ function AIAssistant() {
               className="ai-analyze-btn"
               disabled={
                 isAnalyzing ||
-                !selectedProject ||
                 !problem.trim()
               }
             >
+
               {isAnalyzing ? (
                 <>
                   <Loader2
                     size={17}
                     className="ai-spinning"
                   />
+
                   Analyzing...
                 </>
               ) : (
                 <>
                   <Send size={17} />
+
                   Analyze Problem
                 </>
               )}
+
             </button>
+
           </div>
+
         </form>
+
       </section>
 
-      {/* ERROR */}
+      {/* ==================================
+          ERROR MESSAGE
+      ================================== */}
 
       {analysisError && (
         <div className="ai-error-message">
+
           <AlertCircle size={19} />
+
           <span>{analysisError}</span>
+
         </div>
       )}
 
-      {/* LOADING */}
+      {/* ==================================
+          LOADING STATE
+      ================================== */}
 
       {isAnalyzing && (
         <div className="ai-loading-state">
-          <Loader2 size={25} className="ai-spinning" />
+
+          <Loader2
+            size={25}
+            className="ai-spinning"
+          />
 
           <h3>Analyzing Your Problem</h3>
 
           <p>
-            Please wait while the AI assistant prepares its response.
+            Please wait while the AI assistant prepares
+            its response.
           </p>
+
         </div>
       )}
 
-      {/* AI RESPONSE */}
+      {/* ==================================
+          AI RESPONSE
+      ================================== */}
 
       {analysisResult && (
         <section className="ai-response-section">
+
           <div className="ai-response-header">
+
             <div>
+
               <div className="ai-response-icon">
                 <Bot size={20} />
               </div>
 
               <div>
+
                 <h2>Analysis Result</h2>
+
                 <p>
-                  Project:{" "}
-                  {
-                    projects.find(
-                      (project) =>
-                        String(project.id) ===
-                        String(selectedProject)
-                    )?.name
-                  }
+                  {analysisMode === "project"
+                    ? `Project: ${analysisProjectName}`
+                    : "General Developer Assistance"}
                 </p>
+
               </div>
+
             </div>
+
           </div>
 
           <div className="ai-response-content">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+            >
               {analysisResult}
             </ReactMarkdown>
+
           </div>
+
         </section>
       )}
 
