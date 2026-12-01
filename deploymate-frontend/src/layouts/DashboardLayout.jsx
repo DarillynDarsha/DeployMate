@@ -9,7 +9,6 @@ import {
   Bug,
   AlertTriangle,
   CheckCircle2,
-  History,
   ScanSearch,
   Settings,
   Rocket,
@@ -22,6 +21,7 @@ import {
   Layers,
   Activity,
   Zap,
+  Menu,
 } from "lucide-react";
 
 import Sidebar from "../components/Sidebar";
@@ -42,6 +42,7 @@ import "./DashboardLayout.css";
 function DashboardLayout() {
 
   const [activePage, setActivePage] = useState("Dashboard");
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // ==========================================
   // QUICK ACTIONS
@@ -127,6 +128,7 @@ function DashboardLayout() {
 
   const navigateTo = (page) => {
     setActivePage(page);
+    setIsSidebarOpen(false);
   };
 
   // ==========================================
@@ -482,11 +484,38 @@ function DashboardLayout() {
       <Sidebar
         activePage={activePage}
         setActivePage={setActivePage}
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
       />
 
       {/* MAIN CONTENT AREA */}
 
       <main className="dashboard-main">
+
+        {/* MOBILE TOP NAVIGATION */}
+
+        <header className="mobile-topbar">
+
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={() => setIsSidebarOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={isSidebarOpen}
+          >
+            <Menu size={23} />
+          </button>
+
+          <div className="mobile-brand">
+            <span>Deploy</span>
+            <strong>Mate</strong>
+          </div>
+
+          <div className="mobile-topbar-spacer" />
+
+        </header>
+
+        {/* PAGE CONTENT */}
 
         {activePage === "Projects" ? (
 
