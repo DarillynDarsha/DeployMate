@@ -299,6 +299,17 @@ The main application workflows have been tested, including:
 
 The objective of DeployMate is to simplify developer troubleshooting and deployment preparation by combining project scanning, configuration analysis, AI-powered assistance, and deployment guidance in one platform.
 
+## 📸 Application Screenshots
+
+### Dashboard
+![DeployMate Dashboard](screenshot/dashboard.png)
+
+### Error Analysis
+![DeployMate Error Analysis](screenshot/error-analysis.png)
+
+### AI Assistant
+![DeployMate AI Assistant](screenshot/ai-assistant.png)
+
 ## 👩‍💻 Developer
 
 **Darillyn Darsha S.**
