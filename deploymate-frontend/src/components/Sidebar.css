@@ -2,7 +2,7 @@
    DEPLOYMATE - SIDEBAR STYLES
 ========================================== */
 
-/* Main Sidebar */
+/* MAIN SIDEBAR */
 
 .sidebar {
   width: 250px;
@@ -21,9 +21,7 @@
   font-family: "Inter", sans-serif;
 }
 
-/* ==========================================
-   BRAND SECTION
-========================================== */
+/* BRAND SECTION */
 
 .sidebar-brand {
   height: 85px;
@@ -34,6 +32,7 @@
   gap: 12px;
 
   border-bottom: 1px solid #30404F;
+  flex-shrink: 0;
 }
 
 .brand-mark {
@@ -51,6 +50,11 @@
   font-weight: 800;
 
   border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.brand-details {
+  min-width: 0;
 }
 
 .brand-details h2 {
@@ -71,14 +75,13 @@
   letter-spacing: 0.5px;
 }
 
-/* ==========================================
-   NAVIGATION SECTION
-========================================== */
+/* NAVIGATION */
 
 .sidebar-navigation {
   flex: 1;
   padding: 20px 13px;
   overflow-y: auto;
+  min-height: 0;
 }
 
 .sidebar-section {
@@ -95,9 +98,8 @@
   margin-bottom: 10px;
 }
 
-/* Navigation Links */
-
 .sidebar-link {
+  width: 100%;
   height: 42px;
   padding: 0 11px;
 
@@ -111,8 +113,14 @@
   font-size: 12.5px;
   font-weight: 500;
 
+  border: none;
+  background: transparent;
   border-radius: 6px;
   margin-bottom: 4px;
+
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
 
   transition: 0.2s ease;
 }
@@ -122,24 +130,29 @@
   color: #F1F5F9;
 }
 
-/* ==========================================
-   USER PROFILE SECTION
-========================================== */
+.sidebar-link.active {
+  background: rgba(24, 182, 201, 0.12);
+  color: #18B6C9;
+}
+
+/* USER PROFILE */
 
 .sidebar-profile {
-  height: 75px;
-  padding: 0 18px;
+  min-height: 75px;
+  padding: 0 15px;
 
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 
   border-top: 1px solid #30404F;
+  flex-shrink: 0;
 }
 
 .profile-avatar {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
 
   display: flex;
   align-items: center;
@@ -149,15 +162,26 @@
   border: 1px solid #18B6C9;
 
   color: #18B6C9;
+  font-size: 14px;
   font-weight: 700;
 
   border-radius: 50%;
 }
 
+.profile-info {
+  flex: 1;
+  min-width: 0;
+}
+
 .profile-info h4 {
   color: #F1F5F9;
   font-size: 12px;
+  font-weight: 600;
   margin: 0 0 4px;
+
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .profile-info p {
@@ -166,30 +190,131 @@
   margin: 0;
 }
 
-/* ==========================================
-   RESPONSIVE SIDEBAR
-========================================== */
+/* LOGOUT BUTTON */
+
+.profile-logout {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+
+  color: #94A3B8;
+  cursor: pointer;
+
+  transition: 0.2s ease;
+}
+
+.profile-logout:hover {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.25);
+  color: #F87171;
+}
+
+/* MOBILE OVERLAY */
+
+.sidebar-overlay {
+  display: none;
+}
+
+/* MOBILE CLOSE BUTTON */
+
+.sidebar-close-btn {
+  display: none;
+}
+
+/* MOBILE RESPONSIVE SIDEBAR */
 
 @media (max-width: 768px) {
+
   .sidebar {
-    width: 220px;
+    width: 280px;
+    max-width: 85vw;
+    height: 100vh;
+    height: 100dvh;
+
+    position: fixed;
+    top: 0;
+    left: 0;
+
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+
+    z-index: 101;
+    box-shadow: none;
+  }
+
+  .sidebar.sidebar-open {
+    transform: translateX(0);
+    box-shadow: 10px 0 35px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Dark background when menu opens */
+
+  .sidebar-overlay {
+    display: block;
+
+    position: fixed;
+    inset: 0;
+
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(2px);
+
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+
+    z-index: 100;
+  }
+
+  .sidebar-overlay.visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  /* Close icon */
+
+  .sidebar-close-btn {
+    width: 34px;
+    height: 34px;
+    margin-left: auto;
+    flex-shrink: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: transparent;
+    border: 1px solid #30404F;
+    border-radius: 7px;
+
+    color: #9AA9B8;
+    cursor: pointer;
+  }
+
+  .sidebar-close-btn:hover {
+    background: #1B2835;
+    color: #F1F5F9;
+  }
+
+  .sidebar-brand {
+    padding: 0 16px;
   }
 }
-/* ==========================================
-   SIDEBAR BUTTON NAVIGATION
-========================================== */
 
-.sidebar-link {
-  width: 100%;
-  border: none;
-  background: transparent;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-}
+/* SMALL MOBILE */
 
-.sidebar-link.active {
-  background: rgba(24, 182, 201, 0.12);
-  color: #18B6C9;
+@media (max-width: 380px) {
+  .sidebar {
+    width: 270px;
+  }
 }

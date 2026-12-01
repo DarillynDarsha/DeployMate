@@ -12,28 +12,43 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
-const AdmZip = require("adm-zip");
-const path = require("path");
 const mongoose = require("mongoose");
 
 const { analyzeWithAI } = require("./aiAssistant");
 const { scanProject } = require("./scanner/projectScanner");
+
+const {
+  extractProjectFiles,
+} = require("./scanner/projectFileExtractor");
+
+const Project = require("./models/Project");
+
 const authRoutes = require("./routes/authRoutes");
+const projectRoutes = require("./routes/projectRoutes");
+const activityRoutes = require("./routes/activityRoutes");
+
+const { protect } = require("./middleware/authMiddleware");
+
+// ==========================================
+// 2. INITIALIZE EXPRESS APPLICATION
+// ==========================================
 
 const app = express();
 
 // ==========================================
-// 2. SERVER CONFIGURATION
+// 3. SERVER CONFIGURATION
 // ==========================================
 
 const PORT = process.env.PORT || 5000;
 
-const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
+const allowedOrigins = (
+  process.env.CLIENT_URL || "http://localhost:5173"
+)
   .split(",")
   .map((origin) => origin.trim());
 
 // ==========================================
-// 3. CORS CONFIGURATION
+// 4. CORS CONFIGURATION
 // ==========================================
 
 app.use(
@@ -49,19 +64,19 @@ app.use(
 );
 
 // ==========================================
-// 4. MIDDLEWARE
+// 5. MIDDLEWARE
 // ==========================================
 
 app.use(express.json({ limit: "2mb" }));
 
 // ==========================================
-// 5. AUTHENTICATION ROUTES
+// 6. AUTHENTICATION ROUTES
 // ==========================================
 
 app.use("/api/auth", authRoutes);
 
 // ==========================================
-// 6. PROJECT UPLOAD CONFIGURATION
+// 7. PROJECT UPLOAD CONFIGURATION
 // ==========================================
 
 const upload = multer({
@@ -82,7 +97,7 @@ const upload = multer({
 });
 
 // ==========================================
-// 7. HEALTH CHECK ROUTE
+// 8. HEALTH CHECK ROUTE
 // ==========================================
 
 app.get("/", (req, res) => {
@@ -92,9 +107,12 @@ app.get("/", (req, res) => {
 
     services: {
       aiAssistant: true,
+      sourceCodeAnalysis: true,
       projectScanner: true,
       technologyDetection: true,
       authentication: true,
+      projects: true,
+      activityHistory: true,
 
       database:
         mongoose.connection.readyState === 1
@@ -105,46 +123,278 @@ app.get("/", (req, res) => {
 });
 
 // ==========================================
-// 8. AI ASSISTANT API
+// 9. AI ASSISTANT API
+// GENERAL + PROJECT-AWARE
+// JWT PROTECTED
 // ==========================================
 
-app.post("/api/ai-assistant/analyze", async (req, res) => {
-  try {
-    const { projectName, problem } = req.body;
+app.post(
+  "/api/ai-assistant/analyze",
+  protect,
+  async (req, res) => {
+    try {
+      const { problem, projectId } = req.body;
 
-    if (!problem || typeof problem !== "string" || !problem.trim()) {
-      return res.status(400).json({
+      // --------------------------------------
+      // VALIDATE USER QUESTION
+      // --------------------------------------
+
+      if (
+        !problem ||
+        typeof problem !== "string" ||
+        !problem.trim()
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please enter an error or problem to analyze.",
+        });
+      }
+
+      if (problem.trim().length > 10000) {
+        return res.status(400).json({
+          success: false,
+          message: "Your question exceeds the 10000 character limit.",
+        });
+      }
+
+      // --------------------------------------
+      // GENERAL ASSISTANCE MODE
+      // --------------------------------------
+
+      let project = null;
+
+      // --------------------------------------
+      // PROJECT-AWARE ASSISTANCE MODE
+      // --------------------------------------
+
+      if (
+        projectId !== undefined &&
+        projectId !== null &&
+        projectId !== ""
+      ) {
+        if (!mongoose.isValidObjectId(projectId)) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid project ID.",
+          });
+        }
+
+        project = await Project.findOne({
+          _id: projectId,
+          user: req.user.id,
+        }).lean();
+
+        if (!project) {
+          return res.status(404).json({
+            success: false,
+            message: "Project not found.",
+          });
+        }
+      }
+
+      // --------------------------------------
+      // GENERATE AI RESPONSE
+      // --------------------------------------
+
+      const result = await analyzeWithAI({
+        problem: problem.trim(),
+        project,
+      });
+
+      // --------------------------------------
+      // RETURN AI RESPONSE
+      // --------------------------------------
+
+      return res.status(200).json({
+        success: true,
+
+        mode: project ? "project" : "general",
+
+        project: project
+          ? {
+              id: project._id,
+              name: project.name,
+            }
+          : null,
+
+        analysis: result,
+      });
+
+    } catch (error) {
+      console.error("AI Assistant Error:", error);
+
+      return res.status(500).json({
         success: false,
-        message: "Please enter an error or problem to analyze.",
+        message: "Unable to analyze the problem. Please try again.",
       });
     }
-
-    const result = await analyzeWithAI({
-      projectName,
-      problem: problem.trim(),
-    });
-
-    return res.json({
-      success: true,
-      analysis: result,
-    });
-
-  } catch (error) {
-    console.error("AI Assistant Error:", error.message);
-
-    return res.status(500).json({
-      success: false,
-      message: "Unable to analyze the problem. Please try again.",
-    });
   }
-});
+);
 
 // ==========================================
-// 9. PROJECT SCANNER API
+// 10. ACTUAL SOURCE CODE ANALYSIS API
+// JWT PROTECTED
+// GEMINI SOURCE CODE ANALYSIS
+// ==========================================
+
+app.post(
+  "/api/ai-assistant/analyze-source",
+  protect,
+  upload.single("project"),
+  async (req, res) => {
+    try {
+      // --------------------------------------
+      // VALIDATE UPLOADED ZIP
+      // --------------------------------------
+
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          message: "Please upload a project ZIP file.",
+        });
+      }
+
+      // --------------------------------------
+      // VALIDATE USER QUESTION
+      // --------------------------------------
+
+      const { problem, projectId } = req.body;
+
+      if (
+        !problem ||
+        typeof problem !== "string" ||
+        !problem.trim()
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please describe what you want the AI to analyze.",
+        });
+      }
+
+      if (problem.trim().length > 10000) {
+        return res.status(400).json({
+          success: false,
+          message: "Your question exceeds the 10000 character limit.",
+        });
+      }
+
+      // --------------------------------------
+      // VALIDATE OPTIONAL PROJECT ID
+      // --------------------------------------
+
+      let project = null;
+
+      if (
+        projectId !== undefined &&
+        projectId !== null &&
+        projectId !== ""
+      ) {
+        if (!mongoose.isValidObjectId(projectId)) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid project ID.",
+          });
+        }
+
+        // Only fetch projects owned by logged-in user
+        project = await Project.findOne({
+          _id: projectId,
+          user: req.user.id,
+        }).lean();
+
+        if (!project) {
+          return res.status(404).json({
+            success: false,
+            message: "Project not found.",
+          });
+        }
+      }
+
+      // --------------------------------------
+      // EXTRACT ACTUAL SOURCE CODE
+      // --------------------------------------
+
+      const {
+        projectFiles,
+        metadata,
+      } = extractProjectFiles(req.file.buffer);
+
+      // --------------------------------------
+      // VALIDATE EXTRACTED SOURCE FILES
+      // --------------------------------------
+
+      if (!projectFiles || projectFiles.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "No supported source files found in the ZIP.",
+        });
+      }
+
+      // --------------------------------------
+      // GENERATE SOURCE CODE ANALYSIS
+      // --------------------------------------
+
+      const analysis = await analyzeWithAI({
+        problem: problem.trim(),
+        project,
+        sourceFiles: projectFiles,
+      });
+
+      // --------------------------------------
+      // RETURN ANALYSIS
+      // --------------------------------------
+
+      return res.status(200).json({
+        success: true,
+
+        mode: "source-analysis",
+
+        project: project
+          ? {
+              id: project._id,
+              name: project.name,
+            }
+          : null,
+
+        metadata: {
+          extractedFiles: metadata.extractedFiles,
+          excludedFiles: metadata.excludedFiles,
+          totalEntries: metadata.totalEntries,
+        },
+
+        analysis,
+      });
+
+    } catch (error) {
+      console.error("Source Code Analysis Error:", error);
+
+      const message = error.message || "";
+
+      const statusCode =
+        message.includes("100 MB") ||
+        message.includes("too many files")
+          ? 413
+          : 400;
+
+      return res.status(statusCode).json({
+        success: false,
+        message:
+          error.message ||
+          "Unable to analyze the uploaded source code.",
+      });
+    }
+  }
+);
+
+// ==========================================
+// 11. PROJECT SCANNER API
+// SECURE ZIP EXTRACTION
+// JWT PROTECTED
 // ==========================================
 
 app.post(
   "/api/projects/scan",
+  protect,
   upload.single("project"),
   async (req, res) => {
     try {
@@ -160,354 +410,30 @@ app.post(
       }
 
       // --------------------------------------
-      // READ ZIP ARCHIVE
+      // EXTRACT PROJECT SOURCE FILES
       // --------------------------------------
 
-      const zip = new AdmZip(req.file.buffer);
-
-      const entries = zip.getEntries();
-
-      const projectFiles = [];
-
-      // --------------------------------------
-      // UPLOAD AND EXTRACTION LIMITS
-      // --------------------------------------
-
-      const MAX_FILES = 3000;
-      const MAX_TOTAL_SIZE = 100 * 1024 * 1024;
-      const MAX_FILE_SIZE = 5 * 1024 * 1024;
-
-      let totalUncompressedSize = 0;
-
-      if (entries.length > MAX_FILES) {
-        return res.status(413).json({
-          success: false,
-          message: "Project contains too many files.",
-        });
-      }
+      const {
+        projectFiles,
+        metadata,
+      } = extractProjectFiles(req.file.buffer);
 
       // --------------------------------------
-      // SUPPORTED FILE EXTENSIONS
+      // RUN UNIVERSAL PROJECT SCANNER
       // --------------------------------------
-
-      const allowedExtensions = new Set([
-        ".html",
-        ".htm",
-
-        ".css",
-        ".scss",
-        ".sass",
-        ".less",
-
-        ".js",
-        ".jsx",
-        ".ts",
-        ".tsx",
-        ".mjs",
-        ".cjs",
-
-        ".json",
-
-        ".py",
-        ".java",
-
-        ".c",
-        ".cpp",
-        ".cc",
-        ".h",
-        ".hpp",
-
-        ".php",
-        ".cs",
-
-        ".go",
-        ".rb",
-
-        ".swift",
-        ".kt",
-        ".kts",
-
-        ".dart",
-        ".rs",
-
-        ".sql",
-
-        ".xml",
-        ".yml",
-        ".yaml",
-        ".properties",
-        ".toml",
-
-        ".gradle",
-
-        ".sh",
-        ".bat",
-        ".ps1",
-
-        ".tf",
-      ]);
-
-      // --------------------------------------
-      // SUPPORTED SPECIAL FILE NAMES
-      // --------------------------------------
-
-      const allowedFileNames = new Set([
-        "dockerfile",
-        "jenkinsfile",
-        "makefile",
-
-        "requirements.txt",
-        "go.mod",
-        "go.sum",
-
-        "pipfile",
-        "procfile",
-        "gemfile",
-
-        "cmakelists.txt",
-
-        "package.json",
-        "package-lock.json",
-        "pnpm-lock.yaml",
-        "yarn.lock",
-
-        "pom.xml",
-
-        "build.gradle",
-        "build.gradle.kts",
-
-        "pyproject.toml",
-
-        "composer.json",
-
-        "cargo.toml",
-        "cargo.lock",
-
-        "pubspec.yaml",
-
-        "application.properties",
-        "application.yml",
-        "application.yaml",
-
-        "vite.config.js",
-        "vite.config.ts",
-      ]);
-
-      // --------------------------------------
-      // EXCLUDED DIRECTORIES
-      // --------------------------------------
-
-      const excludedDirectories = new Set([
-        "node_modules",
-        ".git",
-        "vendor",
-        "dist",
-        "build",
-        "__pycache__",
-        ".venv",
-        "venv",
-        "coverage",
-        ".next",
-        ".nuxt",
-        ".cache",
-        ".turbo",
-        ".output",
-        "target",
-        "bin",
-        "obj",
-      ]);
-
-      // ======================================
-      // 10. SENSITIVE FILE PROTECTION
-      // ======================================
-
-      const sensitiveFileNames = new Set([
-        "id_rsa",
-        "id_ed25519",
-        "id_ecdsa",
-        "id_dsa",
-
-        "credentials",
-        "credentials.json",
-
-        "service-account.json",
-        "firebase-adminsdk.json",
-
-        ".npmrc",
-        ".pypirc",
-
-        "authorized_keys",
-        "known_hosts",
-      ]);
-
-      const sensitiveExtensions = new Set([
-        ".pem",
-        ".key",
-        ".p12",
-        ".pfx",
-        ".jks",
-        ".keystore",
-        ".ppk",
-      ]);
-
-      // --------------------------------------
-      // CHECK WHETHER FILE CONTAINS SECRETS
-      // --------------------------------------
-
-      const isSensitiveFile = (fileName, extension) => {
-        const isEnvironmentFile =
-          fileName === ".env" ||
-          fileName.startsWith(".env.");
-
-        const isCredentialFile =
-          sensitiveFileNames.has(fileName) ||
-          fileName.startsWith("service-account-") ||
-          fileName.startsWith("firebase-adminsdk-") ||
-          fileName.startsWith("secrets.");
-
-        const isPrivateKey =
-          sensitiveExtensions.has(extension);
-
-        return (
-          isEnvironmentFile ||
-          isCredentialFile ||
-          isPrivateKey
-        );
-      };
-
-      // ======================================
-      // 11. PROCESS PROJECT FILES
-      // ======================================
-
-      for (const entry of entries) {
-
-        // Skip directories
-        if (entry.isDirectory) continue;
-
-        // ------------------------------------
-        // NORMALIZE FILE PATH
-        // ------------------------------------
-
-        const filePath = entry.entryName.replace(/\\/g, "/");
-
-        const pathParts = filePath.split("/");
-
-        // ------------------------------------
-        // PREVENT UNSAFE ZIP PATHS
-        // ------------------------------------
-
-        if (
-          filePath.startsWith("/") ||
-          pathParts.some((part) => part === "..") ||
-          /^[a-zA-Z]:/.test(filePath)
-        ) {
-          return res.status(400).json({
-            success: false,
-            message: "Unsafe file path detected in ZIP.",
-          });
-        }
-
-        // ------------------------------------
-        // EXCLUDE GENERATED DIRECTORIES
-        // ------------------------------------
-
-        if (
-          pathParts.some((part) =>
-            excludedDirectories.has(part.toLowerCase())
-          )
-        ) {
-          continue;
-        }
-
-        // ------------------------------------
-        // ENFORCE UNCOMPRESSED SIZE LIMITS
-        // ------------------------------------
-
-        const fileSize = entry.header.size;
-
-        totalUncompressedSize += fileSize;
-
-        if (totalUncompressedSize > MAX_TOTAL_SIZE) {
-          return res.status(413).json({
-            success: false,
-            message: "Project exceeds the extraction size limit.",
-          });
-        }
-
-        if (fileSize > MAX_FILE_SIZE) {
-          continue;
-        }
-
-        // ------------------------------------
-        // IDENTIFY FILE TYPE
-        // ------------------------------------
-
-        const fileName = path.posix.basename(filePath).toLowerCase();
-
-        const extension = path.posix.extname(filePath).toLowerCase();
-
-        // ------------------------------------
-        // SECURITY FILTER
-        // ------------------------------------
-
-        if (isSensitiveFile(fileName, extension)) {
-          continue;
-        }
-
-        // ------------------------------------
-        // CHECK SUPPORTED FILES
-        // ------------------------------------
-
-        const isSupportedFile =
-          allowedExtensions.has(extension) ||
-          allowedFileNames.has(fileName);
-
-        if (!isSupportedFile) {
-          continue;
-        }
-
-        // ------------------------------------
-        // READ FILE CONTENT
-        // ------------------------------------
-
-        const buffer = entry.getData();
-
-        // Skip binary files
-        if (buffer.includes(0)) {
-          continue;
-        }
-
-        projectFiles.push({
-          path: filePath,
-          content: buffer.toString("utf8"),
-        });
-      }
-
-      // ======================================
-      // 12. VALIDATE SCANNABLE FILES
-      // ======================================
-
-      if (projectFiles.length === 0) {
-        return res.status(400).json({
-          success: false,
-          message: "No supported source files found in the ZIP.",
-        });
-      }
-
-      // ======================================
-      // 13. RUN PROJECT SCANNER
-      // ======================================
 
       const result = scanProject(projectFiles);
 
-      // ======================================
-      // 14. RETURN SCAN RESULTS
-      // ======================================
+      // --------------------------------------
+      // RETURN SCAN RESULTS
+      // --------------------------------------
 
-      return res.json({
+      return res.status(200).json({
         success: true,
 
         message: "Project scan completed successfully.",
+
+        metadata,
 
         result,
       });
@@ -515,16 +441,40 @@ app.post(
     } catch (error) {
       console.error("Project Scanner Error:", error);
 
-      return res.status(500).json({
+      const message = error.message || "";
+
+      const statusCode =
+        message.includes("100 MB") ||
+        message.includes("too many files")
+          ? 413
+          : 400;
+
+      return res.status(statusCode).json({
         success: false,
-        message: "Unable to scan the uploaded project.",
+        message:
+          error.message ||
+          "Unable to scan the uploaded project.",
       });
     }
   }
 );
 
 // ==========================================
-// 15. GLOBAL ERROR HANDLER
+// 12. PROJECT MANAGEMENT ROUTES
+// JWT PROTECTED
+// ==========================================
+
+app.use("/api/projects", projectRoutes);
+
+// ==========================================
+// 13. ACTIVITY HISTORY ROUTES
+// JWT PROTECTED
+// ==========================================
+
+app.use("/api/activities", activityRoutes);
+
+// ==========================================
+// 14. GLOBAL ERROR HANDLER
 // ==========================================
 
 app.use((error, req, res, next) => {
@@ -548,12 +498,11 @@ app.use((error, req, res, next) => {
 });
 
 // ==========================================
-// 16. DATABASE CONNECTION & SERVER START
+// 15. DATABASE CONNECTION & SERVER START
 // ==========================================
 
 const startServer = async () => {
   try {
-
     if (!process.env.MONGODB_URI) {
       throw new Error("MONGODB_URI is missing in .env file.");
     }
@@ -577,12 +526,17 @@ const startServer = async () => {
       );
 
       console.log("Authentication service is ready!");
+      console.log("Project Management service is ready!");
+      console.log("Activity History service is ready!");
       console.log("Project Scanner is ready!");
+      console.log("Secure Project File Extractor is ready!");
       console.log("AI Assistant is ready!");
+      console.log("General Assistance mode is ready!");
+      console.log("Project-Aware Assistance mode is ready!");
+      console.log("Actual Source Code Analysis API is ready!");
     });
 
   } catch (error) {
-
     console.error("Backend Startup Error:", error.message);
 
     process.exit(1);
@@ -590,7 +544,7 @@ const startServer = async () => {
 };
 
 // ==========================================
-// 17. START SERVER
+// 16. START SERVER
 // ==========================================
 
 startServer();

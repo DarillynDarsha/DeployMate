@@ -2,6 +2,7 @@
 // DEPLOYMATE - BACKEND PROJECT SCANNER
 // ZIP Upload + Express Backend Integration
 // Secure Project File Processing
+// JWT Authentication Enabled
 // ==========================================
 
 import JSZip from "jszip";
@@ -11,8 +12,7 @@ import JSZip from "jszip";
 // ==========================================
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL ||
-  "http://localhost:5000";
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const SCAN_ENDPOINT = `${API_BASE_URL}/api/projects/scan`;
 
@@ -107,12 +107,10 @@ function shouldExcludeSensitiveFile(filePath) {
   const extension =
     lastDot > 0 ? fileName.substring(lastDot) : "";
 
-  // Environment files and their variants
   const isEnvironmentFile =
     fileName === ".env" ||
     fileName.startsWith(".env.");
 
-  // Private keys and credential files
   const isSensitiveName =
     SENSITIVE_FILE_NAMES.includes(fileName) ||
     fileName.startsWith("service-account-") ||
@@ -157,18 +155,9 @@ async function createProjectZip(files) {
   let addedFiles = 0;
 
   for (const file of files) {
-
-    // --------------------------------------
-    // ACCEPT ONLY BROWSER FILE OBJECTS
-    // --------------------------------------
-
     if (!(file instanceof File)) {
       continue;
     }
-
-    // --------------------------------------
-    // GET PROJECT RELATIVE PATH
-    // --------------------------------------
 
     const relativePath = getRelativeFilePath(file);
 
@@ -176,29 +165,14 @@ async function createProjectZip(files) {
       continue;
     }
 
-    // --------------------------------------
-    // SECURITY VALIDATION
-    // --------------------------------------
-
     if (shouldExcludeFile(relativePath)) {
       continue;
     }
-
-    // --------------------------------------
-    // SKIP UNSUPPORTED EMPTY FILES?
-    // --------------------------------------
-    // Empty source files are retained because
-    // they may be valid project files.
-    // --------------------------------------
 
     zip.file(relativePath, file);
 
     addedFiles++;
   }
-
-  // ======================================
-  // VALIDATE PROJECT CONTENT
-  // ======================================
 
   if (addedFiles === 0) {
     throw new Error(
@@ -206,15 +180,9 @@ async function createProjectZip(files) {
     );
   }
 
-  // ======================================
-  // GENERATE COMPRESSED ZIP
-  // ======================================
-
   const zipBlob = await zip.generateAsync({
     type: "blob",
-
     compression: "DEFLATE",
-
     compressionOptions: {
       level: 3,
     },
@@ -268,28 +236,17 @@ function extractTechnologyStack(technologies) {
 // ==========================================
 
 export async function scanProjectWithBackend(files) {
-
-  // --------------------------------------
-  // VALIDATE PROJECT SELECTION
-  // --------------------------------------
-
   if (!files || files.length === 0) {
     throw new Error(
       "Please select a project folder before scanning."
     );
   }
 
-  // --------------------------------------
-  // CREATE SECURE PROJECT ZIP
-  // --------------------------------------
-
+  // Create secure ZIP
   const { blob, fileCount } =
     await createProjectZip(files);
 
-  // --------------------------------------
-  // PREPARE MULTIPART REQUEST
-  // --------------------------------------
-
+  // Prepare multipart request
   const formData = new FormData();
 
   formData.append(
@@ -299,47 +256,58 @@ export async function scanProjectWithBackend(files) {
   );
 
   // ======================================
-  // 11. SEND PROJECT TO BACKEND
+  // JWT AUTHENTICATION
+  // ======================================
+
+  const token = localStorage.getItem("deploymate_token");
+
+  if (!token) {
+    throw new Error(
+      "Your session has expired. Please login again."
+    );
+  }
+
+  // ======================================
+  // SEND PROJECT TO BACKEND
   // ======================================
 
   let response;
 
   try {
-
     response = await fetch(SCAN_ENDPOINT, {
       method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
       body: formData,
     });
-
   } catch (error) {
-
     throw new Error(
       "Unable to connect to DeployMate backend. Make sure the backend server is running."
     );
   }
 
   // ======================================
-  // 12. PROCESS BACKEND RESPONSE
+  // PROCESS BACKEND RESPONSE
   // ======================================
 
   let payload;
 
   try {
-
     payload = await response.json();
-
   } catch {
-
     throw new Error(
       "Backend returned an invalid response."
     );
   }
 
-  // --------------------------------------
-  // HANDLE SERVER ERRORS
-  // --------------------------------------
-
+  // Handle server errors
   if (!response.ok || payload.success === false) {
+    if (response.status === 401) {
+      throw new Error(
+        "Your session has expired. Please login again."
+      );
+    }
 
     throw new Error(
       payload.message ||
@@ -348,20 +316,19 @@ export async function scanProjectWithBackend(files) {
   }
 
   // ======================================
-  // 13. VALIDATE SCAN RESULT
+  // VALIDATE SCAN RESULT
   // ======================================
 
   const result = payload.result || payload;
 
   if (!Array.isArray(result.issues)) {
-
     throw new Error(
       "Backend scan response is missing issue information."
     );
   }
 
   // ======================================
-  // 14. PREPARE TECHNOLOGY INFORMATION
+  // PREPARE TECHNOLOGY INFORMATION
   // ======================================
 
   const summary = result.summary || {};
@@ -369,17 +336,15 @@ export async function scanProjectWithBackend(files) {
   const technologies = result.technologies || {};
 
   // ======================================
-  // 15. RETURN STANDARDIZED SCAN RESULT
+  // RETURN STANDARDIZED SCAN RESULT
   // ======================================
 
   return {
-
     ...result,
 
     success: true,
 
     summary: {
-
       ...summary,
 
       totalFiles:
@@ -415,7 +380,7 @@ export async function scanProjectWithBackend(files) {
 }
 
 // ==========================================
-// 16. DEFAULT EXPORT
+// 11. DEFAULT EXPORT
 // ==========================================
 
 export default scanProjectWithBackend;

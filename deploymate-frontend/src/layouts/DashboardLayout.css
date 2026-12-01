@@ -373,6 +373,10 @@
   border-radius: 10px;
 
   margin-bottom: 15px;
+
+  /* Center Workflow Icons */
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .workspace-workflow-step h3 {
@@ -699,11 +703,13 @@
   }
 
 }
+
 /* ==========================================
-   DEPLOYMATE - GLOBAL DASHBOARD LAYOUT FIX
+   DEPLOYMATE - GLOBAL DASHBOARD LAYOUT
 ========================================== */
 
 /* Main Application Layout */
+
 .dashboard-layout {
   display: flex;
   width: 100%;
@@ -713,6 +719,7 @@
 }
 
 /* Main Page Content */
+
 .dashboard-main {
   flex: 1;
   width: calc(100% - 250px);
@@ -730,6 +737,7 @@
 }
 
 /* Prevent Child Pages From Overflowing */
+
 .dashboard-main > * {
   width: 100%;
   max-width: 100%;
@@ -737,24 +745,133 @@
   box-sizing: border-box;
 }
 
-/* Prevent Grid and Flex Content From Expanding */
 .dashboard-main * {
   box-sizing: border-box;
 }
 
-/* Responsive Layout */
-@media (max-width: 768px) {
-  .dashboard-main {
-    width: calc(100% - 220px);
-    max-width: calc(100% - 220px);
-    margin-left: 220px;
-  }
+/* ==========================================
+   MOBILE TOP NAVIGATION
+========================================== */
+
+/* Hidden on Desktop */
+
+.mobile-topbar {
+  display: none;
 }
 
-@media (max-width: 500px) {
+.mobile-menu-btn {
+  display: none;
+}
+
+.mobile-brand {
+  display: none;
+}
+
+.mobile-topbar-spacer {
+  display: none;
+}
+
+/* ==========================================
+   TABLET AND MOBILE LAYOUT
+========================================== */
+
+@media (max-width: 768px) {
+
+  /* Main Content Uses Full Screen */
+
   .dashboard-main {
     width: 100%;
     max-width: 100%;
     margin-left: 0;
+    min-height: 100vh;
   }
+
+  /* Mobile Header */
+
+  .mobile-topbar {
+    width: 100%;
+    height: 60px;
+    padding: 0 17px;
+
+    display: flex;
+    align-items: center;
+    gap: 15px;
+
+    position: sticky;
+    top: 0;
+    z-index: 90;
+
+    background: #0B1118;
+    border-bottom: 1px solid #30404F;
+
+    box-sizing: border-box;
+  }
+
+  /* Hamburger Button */
+
+  .mobile-menu-btn {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    color: #18B6C9;
+    background: #1B2835;
+
+    border: 1px solid #30404F;
+    border-radius: 8px;
+
+    cursor: pointer;
+    transition: 0.2s ease;
+  }
+
+  .mobile-menu-btn:hover {
+    background: #263B4B;
+    border-color: #18B6C9;
+  }
+
+  /* Mobile Brand */
+
+  .mobile-brand {
+    display: flex;
+    align-items: center;
+
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+
+  .mobile-brand span {
+    color: #F1F5F9;
+  }
+
+  .mobile-brand strong {
+    color: #18B6C9;
+  }
+
+  .mobile-topbar-spacer {
+    display: block;
+    flex: 1;
+  }
+
+}
+
+/* ==========================================
+   SMALL MOBILE
+========================================== */
+
+@media (max-width: 380px) {
+
+  .mobile-topbar {
+    height: 56px;
+    padding: 0 13px;
+  }
+
+  .mobile-brand {
+    font-size: 17px;
+  }
+
 }
